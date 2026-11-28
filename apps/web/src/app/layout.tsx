@@ -1,5 +1,5 @@
 import { Separator } from '@movies/ui/components/separator';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@movies/ui/components/sidebar';
+import { SidebarInset, SidebarTrigger } from '@movies/ui/components/sidebar';
 import { clsx } from 'cn';
 import { Metadata } from 'next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -13,6 +13,7 @@ import { UserNav } from '@/components/app-sidebar-user-nav';
 import { BackScrollRestorer } from '@/components/back-scroll-restorer';
 import { Footer } from '@/components/footer';
 import { LoginToastHandler } from '@/components/login-toast-handler';
+import { PersistedSidebarProvider } from '@/components/persisted-sidebar-provider';
 import { SearchCommand, SearchCommandFallback } from '@/components/search-command';
 import { ENV } from '@/env';
 import { emoji, inter } from '@/fonts';
@@ -48,26 +49,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className={clsx([inter.className, inter.variable, emoji.variable])}>
         <QueryProvider>
           <NuqsAdapter>
-            <SidebarProvider>
-              <AppSidebar
-                navigation={
-                  <Suspense fallback={<AppSidebarNavFallback />}>
-                    <AppSidebarNav />
-                  </Suspense>
-                }
-                userNav={
-                  <Suspense fallback={null}>
-                    <UserNav />
-                  </Suspense>
-                }
-                userFooter={
-                  <Suspense fallback={<UserFooter.Ghost />}>
-                    <UserFooter />
-                  </Suspense>
-                }
-              />
-              <SidebarInset>
-                {/*
+            {/* Wait for the cookie rather than painting a shell with the wrong sidebar width. */}
+            <Suspense fallback={null}>
+              <PersistedSidebarProvider>
+                <AppSidebar
+                  navigation={
+                    <Suspense fallback={<AppSidebarNavFallback />}>
+                      <AppSidebarNav />
+                    </Suspense>
+                  }
+                  userNav={
+                    <Suspense fallback={null}>
+                      <UserNav />
+                    </Suspense>
+                  }
+                  userFooter={
+                    <Suspense fallback={<UserFooter.Ghost />}>
+                      <UserFooter />
+                    </Suspense>
+                  }
+                />
+                <SidebarInset>
+                  {/*
                     Sticky so search stays reachable while scrolling. Needs an
                     opaque background, since content scrolls underneath. Its
                     height is `--header-height`, which globals.css also uses as
@@ -78,18 +81,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                     z-10`, so it forms its own stacking context and stays above
                     this regardless.
                 */}
-                <header className="sticky top-0 z-10 flex h-(--header-height) shrink-0 items-center gap-4 border-b bg-background px-4">
-                  <SidebarTrigger className="-ml-1" />
-                  <Separator orientation="vertical" className="h-4" />
-                  {/* nuqs reads useSearchParams under the hood — needs a boundary under cacheComponents. */}
-                  <Suspense fallback={<SearchCommandFallback />}>
-                    <SearchCommand />
-                  </Suspense>
-                </header>
-                <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6">{children}</div>
-                <Footer />
-              </SidebarInset>
-            </SidebarProvider>
+                  <header className="sticky top-0 z-10 flex h-(--header-height) shrink-0 items-center gap-4 border-b bg-background px-4">
+                    <SidebarTrigger className="-ml-1" />
+                    <Separator orientation="vertical" className="h-4" />
+                    {/* nuqs reads useSearchParams under the hood — needs a boundary under cacheComponents. */}
+                    <Suspense fallback={<SearchCommandFallback />}>
+                      <SearchCommand />
+                    </Suspense>
+                  </header>
+                  <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6">{children}</div>
+                  <Footer />
+                </SidebarInset>
+              </PersistedSidebarProvider>
+            </Suspense>
             {/* The client-only toast can bail out of server rendering independently of the route. */}
             <Suspense fallback={null}>
               <LoginToastHandler />

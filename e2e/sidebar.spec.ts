@@ -2,6 +2,29 @@ import { expect, test } from '@playwright/test';
 
 import { signInAnonymously } from './helpers';
 
+test('sidebar preference survives reloads in the server-rendered markup', async ({ page }) => {
+  await page.goto('/login');
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+  const trigger = page.locator('header').getByRole('button', { name: 'Toggle Sidebar', exact: true });
+
+  for (const state of ['collapsed', 'expanded']) {
+    await trigger.click();
+    await expect(sidebar).toHaveAttribute('data-state', state);
+    const cookie = (await page.context().cookies()).find((cookie) => cookie.name === 'sidebar_state');
+    expect(cookie?.value).toBe(String(state === 'expanded'));
+
+    const response = await page.reload();
+    // Check the HTML as well as the hydrated UI: a client effect would pass
+    // the latter while still flashing the default state on page load.
+    expect(await response!.text()).toContain(`data-state="${state}" data-collapsible=`);
+    await expect(sidebar).toHaveAttribute('data-state', state);
+    await expect(page.locator('[data-slot="sidebar-container"]')).toHaveCSS(
+      'width',
+      state === 'collapsed' ? '48px' : '256px',
+    );
+  }
+});
+
 test('collapsed sidebar tooltips open without advancing browser time', async ({ page }) => {
   await page.goto('/login');
   await page.locator('header').getByRole('button', { name: 'Toggle Sidebar', exact: true }).click();
