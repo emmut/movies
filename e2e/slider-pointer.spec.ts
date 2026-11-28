@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60_000);
 
-for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none'] as const) {
+for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none', 'tv-touch'] as const) {
   test(`season slider supports ${input} input`, async ({ page }) => {
     if (input !== 'mouse') {
-      await page.addInitScript(({ fine, touch, coarse }) => {
-        Object.defineProperty(navigator, 'maxTouchPoints', { value: touch ? 1 : 0 });
+      await page.addInitScript(({ fine, touchPoints, coarse }) => {
+        Object.defineProperty(navigator, 'maxTouchPoints', { value: touchPoints });
         const original = window.matchMedia.bind(window);
         window.matchMedia = function (query) {
           const result = original(query);
@@ -21,8 +21,8 @@ for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none'] as cons
         };
       }, {
         fine: input === 'hybrid',
-        touch: input === 'touch' || input === 'hybrid',
-        coarse: input !== 'tv-none',
+        touchPoints: input === 'tv-touch' ? 10 : Number(input === 'touch' || input === 'hybrid'),
+        coarse: input !== 'tv-none' && input !== 'tv-touch',
       });
     }
     await page.goto('/tv/1668');
@@ -38,31 +38,27 @@ for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none'] as cons
     await expect(cards.first()).toBeVisible();
     expect(await cards.evaluateAll((elements) => elements.every((element) => getComputedStyle(element).scrollSnapAlign === 'start'))).toBe(true);
 
-    if (input === 'touch') {
-      await expect(next).toHaveCount(0);
-      await expect(previous).toHaveCount(0);
-      await track.focus();
-      await page.keyboard.press('ArrowRight');
-      await expect.poll(() => track.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      await expect(previous).toHaveCount(0);
-    } else {
-      await expect(next).toBeVisible();
-      await expect(previous).toHaveCount(0);
-      await next.click();
-      await expect.poll(() => track.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      await expect(previous).toBeVisible();
-      await expect.poll(() => track.evaluate((element) => {
-        const padding = Number.parseFloat(getComputedStyle(element).scrollPaddingLeft);
-        const bounds = element.getBoundingClientRect();
-        const atEnd = Math.abs(element.scrollLeft - (element.scrollWidth - element.clientWidth)) < 2;
-        return atEnd || Array.from(element.children).some((child) =>
-          Math.abs(child.getBoundingClientRect().left - bounds.left - padding) < 2);
-      })).toBe(true);
-      await track.evaluate((element) => element.scrollTo({ left: element.scrollWidth, behavior: 'instant' }));
-      await expect(next).toHaveCount(0);
-      await previous.click();
-      await expect(next).toBeVisible();
-    }
+    await expect(next).toBeVisible();
+    await expect(previous).toHaveCount(0);
+    await next.click();
+    await expect.poll(() => track.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    await expect(previous).toBeVisible();
+    await expect.poll(() => track.evaluate((element) => {
+      const padding = Number.parseFloat(getComputedStyle(element).scrollPaddingLeft);
+      const bounds = element.getBoundingClientRect();
+      const atEnd = Math.abs(element.scrollLeft - (element.scrollWidth - element.clientWidth)) < 2;
+      return atEnd || Array.from(element.children).some((child) =>
+        Math.abs(child.getBoundingClientRect().left - bounds.left - padding) < 2);
+    })).toBe(true);
+    await track.evaluate((element) => element.scrollTo({ left: element.scrollWidth, behavior: 'instant' }));
+    await expect(next).toHaveCount(0);
+    await previous.click();
+    await expect(next).toBeVisible();
+
+    await track.evaluate((element) => element.scrollTo({ left: 0, behavior: 'instant' }));
+    await track.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => track.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
   });
 }
 

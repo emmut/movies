@@ -2,8 +2,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import { useHasPointer } from '@/hooks/use-has-pointer';
-
 type ItemSliderProps = {
   children: ReactNode;
 };
@@ -12,7 +10,6 @@ export function ItemSlider({ children }: ItemSliderProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
-  const hasPointer = useHasPointer();
   const isDraggingRef = useRef(false);
   const startXRef = useRef(0);
   const scrollLeftRef = useRef(0);
@@ -132,23 +129,13 @@ export function ItemSlider({ children }: ItemSliderProps) {
     <div className="relative isolate">
       {showLeftArrow && (
         <>
-          {/*
-            Unmounted rather than hidden on touch-only devices: an opacity-0 button
-            still hit-tests and still takes focus, so it swallowed taps where it
-            overlapped the sticky header and put a Tab stop on a control nobody
-            could see. Arrow keys on the track below scroll the slider either
-            way, so touch loses no affordance. The edge fade stays — it is the
-            "more this way" hint, and it is the only one touch gets.
-          */}
-          {hasPointer && (
-            <button
-              onClick={() => scroll('left')}
-              className="absolute top-1/2 left-2 z-20 -translate-y-1/2 cursor-pointer rounded-full border border-muted-foreground/30 bg-background/80 p-2 transition-all hover:bg-muted/30"
-            >
-              <span className="sr-only">Previous slide</span>
-              <ChevronLeft className="h-6 w-6" />
-            </button>
-          )}
+          <button
+            onClick={() => scroll('left')}
+            className="absolute top-1/2 left-2 z-20 -translate-y-1/2 cursor-pointer rounded-full border border-muted-foreground/30 bg-background/80 p-2 transition-all hover:bg-muted/30"
+          >
+            <span className="sr-only">Previous slide</span>
+            <ChevronLeft className="h-6 w-6" />
+          </button>
           <div
             aria-hidden="true"
             data-slot="slider-fade-start"
@@ -159,15 +146,13 @@ export function ItemSlider({ children }: ItemSliderProps) {
 
       {showRightArrow && (
         <>
-          {hasPointer && (
-            <button
-              onClick={() => scroll('right')}
-              className="absolute top-1/2 right-2 z-20 -translate-y-1/2 cursor-pointer rounded-full border border-muted-foreground/30 bg-background/80 p-2 transition-all hover:bg-muted/30"
-            >
-              <span className="sr-only">Next slide</span>
-              <ChevronRight className="h-6 w-6" />
-            </button>
-          )}
+          <button
+            onClick={() => scroll('right')}
+            className="absolute top-1/2 right-2 z-20 -translate-y-1/2 cursor-pointer rounded-full border border-muted-foreground/30 bg-background/80 p-2 transition-all hover:bg-muted/30"
+          >
+            <span className="sr-only">Next slide</span>
+            <ChevronRight className="h-6 w-6" />
+          </button>
           <div
             aria-hidden="true"
             data-slot="slider-fade-end"
