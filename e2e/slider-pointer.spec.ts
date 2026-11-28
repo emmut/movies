@@ -2,21 +2,28 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60_000);
 
-for (const input of ['mouse', 'hybrid', 'touch'] as const) {
+for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none'] as const) {
   test(`season slider supports ${input} input`, async ({ page }) => {
     if (input !== 'mouse') {
-      await page.addInitScript(({ fine }) => {
+      await page.addInitScript(({ fine, touch, coarse }) => {
+        Object.defineProperty(navigator, 'maxTouchPoints', { value: touch ? 1 : 0 });
         const original = window.matchMedia.bind(window);
         window.matchMedia = function (query) {
           const result = original(query);
           if (/\((any-)?(hover|pointer):/.test(query)) {
             Object.defineProperty(result, 'matches', {
-              value: query === '(any-pointer: fine)' && fine,
+              value: (query === '(any-pointer: fine)' && fine) ||
+                (/^\((any-)?pointer: coarse\)$/.test(query) && coarse) ||
+                (/^\((any-)?pointer: none\)$/.test(query) && !fine && !coarse),
             });
           }
           return result;
         };
-      }, { fine: input === 'hybrid' });
+      }, {
+        fine: input === 'hybrid',
+        touch: input === 'touch' || input === 'hybrid',
+        coarse: input !== 'tv-none',
+      });
     }
     await page.goto('/tv/1668');
     const section = page.getByRole('heading', { name: /^Seasons & Episodes/ }).locator('..');

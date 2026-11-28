@@ -133,7 +133,7 @@ export function ItemSlider({ children }: ItemSliderProps) {
       {showLeftArrow && (
         <>
           {/*
-            Unmounted rather than hidden without a pointer: an opacity-0 button
+            Unmounted rather than hidden on touch-only devices: an opacity-0 button
             still hit-tests and still takes focus, so it swallowed taps where it
             overlapped the sticky header and put a Tab stop on a control nobody
             could see. Arrow keys on the track below scroll the slider either
