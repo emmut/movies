@@ -8,11 +8,14 @@ function subscribe(onChange: () => void) {
   return () => mql.removeEventListener('change', onChange);
 }
 
-/** Includes mice attached to devices whose primary input is touch. */
+/**
+ * Only hide pointer controls on touch devices without a fine pointer. TV remotes
+ * can provide a cursor while reporting a coarse pointer or no pointer at all.
+ */
 export function useHasPointer() {
   return useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(QUERY).matches,
+    () => window.matchMedia(QUERY).matches || !(navigator.maxTouchPoints > 0),
     () => false,
   );
 }
