@@ -16,6 +16,10 @@ local command. `TITLE_SYNC_ENABLED` and `SEARCH_INDEX_INGEST_ENABLED` stay true
 in production and false in previews; IMDb still runs in previews. Individual
 commands below remain available for rerunning one failed job.
 
+Title sync and search-index ingest handle idle database connection errors with a
+warning, allowing the pool to replace disconnected clients on later queries.
+Query failures still follow each job's normal failure handling.
+
 ## Ingest IMDb Ratings
 
 Downloads IMDb's [non-commercial ratings dataset](https://developer.imdb.com/non-commercial-datasets/) (`title.ratings.tsv.gz`, ~1.5M rows) and upserts it into the `imdb_ratings` table. Detail pages join on it to show IMDb ratings.
