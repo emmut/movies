@@ -25,6 +25,13 @@ export async function connectForCron(connectionString: string, max: number) {
     },
   });
 
+  // pg has already removed the broken idle client when it emits this event.
+  // Without a listener Node crashes even if no query was using that client.
+  // Log only the message: the error can carry a client with connection secrets.
+  db.$client.on('error', (error) => {
+    console.warn(`⚠️ Idle database connection lost: ${describeError(error)}`);
+  });
+
   await waitForDatabase(() => db.execute(sql`select 1`), {
     onRetry(error, attempt) {
       console.warn(`⏳ Database not ready (attempt ${attempt}): ${describeError(error)}`);
