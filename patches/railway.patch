@@ -1,110 +1,116 @@
-diff --git a/dist/iac/index.js b/dist/iac/index.js
---- a/dist/iac/index.js
-+++ b/dist/iac/index.js
-@@ -249,7 +249,13 @@
-     output,
-     defaultMountPath: options.defaultMountPath,
-     source: image(options.image),
--    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {}
-+    // PATCHED(movies): preserve database deploy options until upstream supports them.
-+    ...options.deploy || options.region ? {
-+      deploy: {
-+        ...options.deploy ?? {},
-+        ...options.region ? { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } : {}
-+      }
-+    } : {}
-   };
-   return withVariableRefs(node);
- }
 diff --git a/dist/iac/index.cjs b/dist/iac/index.cjs
+index 5fd8279..f077ac9 100644
 --- a/dist/iac/index.cjs
 +++ b/dist/iac/index.cjs
-@@ -255,7 +255,13 @@
+@@ -266,7 +266,13 @@ function database(name, engine, options) {
      output,
      defaultMountPath: options.defaultMountPath,
      source: image(options.image),
--    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {}
+-    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {},
 +    // PATCHED(movies): preserve database deploy options until upstream supports them.
 +    ...options.deploy || options.region ? {
 +      deploy: {
 +        ...options.deploy ?? {},
 +        ...options.region ? { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } : {}
 +      }
-+    } : {}
++    } : {},
+     ...options.volume ? { volume: options.volume } : {}
    };
    return withVariableRefs(node);
- }
-diff --git a/dist/index.js b/dist/index.js
---- a/dist/index.js
-+++ b/dist/index.js
-@@ -286,7 +286,13 @@
+diff --git a/dist/iac/index.js b/dist/iac/index.js
+index a3b42a4..54969a3 100644
+--- a/dist/iac/index.js
++++ b/dist/iac/index.js
+@@ -260,7 +260,13 @@ function database(name, engine, options) {
      output,
      defaultMountPath: options.defaultMountPath,
      source: image(options.image),
--    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {}
+-    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {},
 +    // PATCHED(movies): preserve database deploy options until upstream supports them.
 +    ...options.deploy || options.region ? {
 +      deploy: {
 +        ...options.deploy ?? {},
 +        ...options.region ? { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } : {}
 +      }
-+    } : {}
++    } : {},
+     ...options.volume ? { volume: options.volume } : {}
    };
    return withVariableRefs(node);
+diff --git a/dist/index-C_SpEd2w.d.cts b/dist/index-C_SpEd2w.d.cts
+index 77c74f5..9a6d808 100644
+--- a/dist/index-C_SpEd2w.d.cts
++++ b/dist/index-C_SpEd2w.d.cts
+@@ -519,6 +519,7 @@ interface DatabaseVolumeConfig {
  }
+ interface DatabaseConfig {
+     region?: string;
++    deploy?: DeployConfig;
+     /** Data volume owned by the database helper. Do not also declare volume() or volumeAttachments. */
+     volume?: DatabaseVolumeConfig;
+ }
+@@ -531,6 +532,7 @@ declare function database<E extends DatabaseNode["engine"]>(name: string, engine
+     output?: string;
+     defaultMountPath?: string;
+     region?: string;
++    deploy?: DeployConfig;
+     volume?: DatabaseVolumeConfig;
+ }): ReferencableDatabaseNode<E>;
+ declare function volume(name: string, config?: VolumeConfig): VolumeNode;
+diff --git a/dist/index-C_SpEd2w.d.ts b/dist/index-C_SpEd2w.d.ts
+index 77c74f5..9a6d808 100644
+--- a/dist/index-C_SpEd2w.d.ts
++++ b/dist/index-C_SpEd2w.d.ts
+@@ -519,6 +519,7 @@ interface DatabaseVolumeConfig {
+ }
+ interface DatabaseConfig {
+     region?: string;
++    deploy?: DeployConfig;
+     /** Data volume owned by the database helper. Do not also declare volume() or volumeAttachments. */
+     volume?: DatabaseVolumeConfig;
+ }
+@@ -531,6 +532,7 @@ declare function database<E extends DatabaseNode["engine"]>(name: string, engine
+     output?: string;
+     defaultMountPath?: string;
+     region?: string;
++    deploy?: DeployConfig;
+     volume?: DatabaseVolumeConfig;
+ }): ReferencableDatabaseNode<E>;
+ declare function volume(name: string, config?: VolumeConfig): VolumeNode;
 diff --git a/dist/index.cjs b/dist/index.cjs
+index fda26c9..87d0784 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -292,7 +292,13 @@
+@@ -303,7 +303,13 @@ function database(name, engine, options) {
      output,
      defaultMountPath: options.defaultMountPath,
      source: image(options.image),
--    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {}
+-    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {},
 +    // PATCHED(movies): preserve database deploy options until upstream supports them.
 +    ...options.deploy || options.region ? {
 +      deploy: {
 +        ...options.deploy ?? {},
 +        ...options.region ? { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } : {}
 +      }
-+    } : {}
++    } : {},
+     ...options.volume ? { volume: options.volume } : {}
    };
    return withVariableRefs(node);
- }
-diff --git a/dist/index-CweUhAOc.d.ts b/dist/index-CweUhAOc.d.ts
---- a/dist/index-CweUhAOc.d.ts
-+++ b/dist/index-CweUhAOc.d.ts
-@@ -459,6 +459,7 @@
- }): ReferencableServiceNode<RailwayProvidedVariable | Extract<keyof Env, string>>;
- interface DatabaseConfig {
-     region?: string;
-+    deploy?: DeployConfig;
- }
- declare function postgres(name: string, config?: DatabaseConfig): ReferencableDatabaseNode<"postgres">;
- declare function mysql(name: string, config?: DatabaseConfig): ReferencableDatabaseNode<"mysql">;
-@@ -469,6 +470,7 @@
-     output?: string;
-     defaultMountPath?: string;
-     region?: string;
-+    deploy?: DeployConfig;
- }): ReferencableDatabaseNode<E>;
- declare function volume(name: string, config?: VolumeConfig): VolumeNode;
- declare function bucket(name: string, config?: BucketConfig): BucketNode;
-diff --git a/dist/index-CweUhAOc.d.cts b/dist/index-CweUhAOc.d.cts
---- a/dist/index-CweUhAOc.d.cts
-+++ b/dist/index-CweUhAOc.d.cts
-@@ -459,6 +459,7 @@
- }): ReferencableServiceNode<RailwayProvidedVariable | Extract<keyof Env, string>>;
- interface DatabaseConfig {
-     region?: string;
-+    deploy?: DeployConfig;
- }
- declare function postgres(name: string, config?: DatabaseConfig): ReferencableDatabaseNode<"postgres">;
- declare function mysql(name: string, config?: DatabaseConfig): ReferencableDatabaseNode<"mysql">;
-@@ -469,6 +470,7 @@
-     output?: string;
-     defaultMountPath?: string;
-     region?: string;
-+    deploy?: DeployConfig;
- }): ReferencableDatabaseNode<E>;
- declare function volume(name: string, config?: VolumeConfig): VolumeNode;
- declare function bucket(name: string, config?: BucketConfig): BucketNode;
+diff --git a/dist/index.js b/dist/index.js
+index 2112b49..0692dca 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -297,7 +297,13 @@ function database(name, engine, options) {
+     output,
+     defaultMountPath: options.defaultMountPath,
+     source: image(options.image),
+-    ...options.region ? { deploy: { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } } : {},
++    // PATCHED(movies): preserve database deploy options until upstream supports them.
++    ...options.deploy || options.region ? {
++      deploy: {
++        ...options.deploy ?? {},
++        ...options.region ? { multiRegionConfig: { [options.region]: { numReplicas: 1 } } } : {}
++      }
++    } : {},
+     ...options.volume ? { volume: options.volume } : {}
+   };
+   return withVariableRefs(node);

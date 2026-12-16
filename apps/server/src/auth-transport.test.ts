@@ -54,6 +54,19 @@ describe('native authentication HTTP and RPC', () => {
       new Headers(vi.mocked(auth.api.getSession).mock.calls[0][0]?.headers).get('cookie'),
     ).toBe('signed-test-cookie');
   });
+  it('returns a generic 500 rather than leaking a non-Error rejected auth handler', async () => {
+    const auth = mockAuth();
+    vi.mocked(auth.handler).mockRejectedValueOnce('opaque authentication failure');
+    const { app } = setup(auth);
+    const response = await app.request('/api/auth/sign-in/anonymous', {
+      method: 'POST',
+      headers: { origin: 'http://localhost:8083', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(response.status).toBe(500);
+    expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:8083');
+    expect(await response.text()).toBe('Internal Server Error');
+  });
   it('keeps upstream failures separate from an unauthenticated session', async () => {
     const auth = mockAuth();
     vi.mocked(auth.handler).mockRejectedValue(new Error('offline'));
