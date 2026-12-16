@@ -75,7 +75,7 @@ for (const width of [1440, 390, 320]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
       }
       if (width === 1440 || width === 390) {
-        await expect(page.locator(`#content a[href="${MOVIE_PATH}"]`).first()).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator(`#content:visible a[href="${MOVIE_PATH}"]`).first()).toBeVisible({ timeout: 15_000 });
         await page.screenshot({ path: testInfo.outputPath(`watched-${width}.png`), animations: 'disabled', style: 'nextjs-portal { display: none !important; }' });
       }
     });

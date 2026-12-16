@@ -64,7 +64,9 @@ test('search shows a complete grid skeleton at the top of the page', async ({ pa
       const cards = Array.from(document.querySelectorAll<HTMLElement>('.aspect-2\\/3')).filter(
         (element) => element.checkVisibility(),
       );
-      const content = document.querySelector<HTMLElement>('#content');
+      const content = Array.from(document.querySelectorAll<HTMLElement>('#content')).find(
+        (el) => el.checkVisibility(),
+      );
       const grid = cards[0]?.parentElement;
       const onSearchPage = location.pathname === '/search';
 
@@ -73,7 +75,7 @@ test('search shows a complete grid skeleton at the top of the page', async ({ pa
       const gridBottom = grid.getBoundingClientRect().bottom;
       window.__searchLoadingSamples?.push({
         clipped: cards.some((card) => card.getBoundingClientRect().bottom > gridBottom + 1),
-        phase: content?.checkVisibility() ? 'loaded' : 'loading',
+        phase: content ? 'loaded' : 'loading',
         scrollY: Math.round(window.scrollY),
       });
     }, 25);
@@ -84,7 +86,7 @@ test('search shows a complete grid skeleton at the top of the page', async ({ pa
   await page.getByRole('link', { name: new RegExp(`see all results for “${query}”`, 'i') }).click();
 
   await page.waitForURL(/\/search\?q=matrix/);
-  await expect(page.locator('#content')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#content:visible')).toBeVisible({ timeout: 15_000 });
   await expect
     .poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 })
     .toBeLessThan(50);

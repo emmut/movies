@@ -25,8 +25,9 @@ import {
   type ImdbRatingRow,
 } from '@movies/db/imdb-ingest';
 import { parse } from 'csv-parse';
-import { drizzle } from 'drizzle-orm/node-postgres';
 
+import { connectForCron } from './cron-db';
+import { describeError } from './describe-error';
 import { env } from './env';
 
 const DATASET_URL = 'https://datasets.imdbws.com/title.ratings.tsv.gz';
@@ -34,15 +35,13 @@ const BATCH_SIZE = 5_000;
 const PROGRESS_INTERVAL = 250_000;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 
-const db = drizzle({ connection: { connectionString: env.DATABASE_URL, max: 1 } });
-
 function logProgress(total: number) {
   if (total % PROGRESS_INTERVAL === 0) {
     console.log(`   • ${total.toLocaleString('en-US')} ratings upserted`);
   }
 }
 
-function createRatingTransform() {
+function createRatingTransform(db: Awaited<ReturnType<typeof connectForCron>>) {
   let batch: ImdbRatingRow[] = [];
   let total = 0;
 
@@ -86,6 +85,17 @@ function createRatingTransform() {
 }
 
 async function main() {
+  // Preview databases can be asleep when the scheduled job wakes them.
+  // Connect before downloading the dataset so the first insert is not the wake-up query.
+  const db = await connectForCron(env.DATABASE_URL, 1);
+  try {
+    await ingestRatings(db);
+  } finally {
+    await db.$client.end();
+  }
+}
+
+async function ingestRatings(db: Awaited<ReturnType<typeof connectForCron>>) {
   console.log(`📥 Downloading ${DATASET_URL}...`);
 
   const controller = new AbortController();
@@ -110,7 +120,7 @@ async function main() {
       trim: true,
     });
 
-    await pipeline(gunzipped, parser, createRatingTransform());
+    await pipeline(gunzipped, parser, createRatingTransform(db));
   } finally {
     clearTimeout(timeout);
   }
@@ -119,11 +129,12 @@ async function main() {
   if (stale > 0) {
     console.log(`🧹 Pruned ${stale.toLocaleString('en-US')} ratings gone from the dataset`);
   }
-
-  process.exit(0);
 }
 
 main().catch((error) => {
-  console.error('❌ Error:', error instanceof Error ? error.message : String(error));
-  process.exit(1);
+  // Drizzle's wrapper may contain thousands of bound values; log the underlying
+  // driver failure instead of truncating the useful reason in a huge SQL batch.
+  const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  console.error('❌ Error:', describeError(reason));
+  process.exitCode = 1;
 });

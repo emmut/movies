@@ -38,7 +38,19 @@ for (const mode of ['native', 'bundled'] as const) {
             '',
           );
         }
-        await document.fonts.load(`24px ${getComputedStyle(span).fontFamily}`, span.textContent);
+        // Loading the entire computed stack also forces unrelated @font-face
+        // fallbacks (e.g. Inter's local Arial fallback on Linux). That can
+        // reject even when the browser renders the emoji correctly. Force
+        // layout, and explicitly load only the self-hosted emoji font when
+        // testing the bundled fallback.
+        span.getBoundingClientRect();
+        if (mode === 'bundled') {
+          const emojiFamily = getComputedStyle(span).getPropertyValue('--font-emoji').trim();
+          const faces = await document.fonts.load(`24px ${emojiFamily}`, span.textContent);
+          if (!faces.length || faces.some((face) => face.status !== 'loaded')) {
+            throw new Error('Bundled emoji font did not load');
+          }
+        }
       }
       await document.fonts.ready;
     }, mode);

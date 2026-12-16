@@ -46,7 +46,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         await expect(pagination.getByRole('spinbutton')).not.toBeVisible();
       }
       if (width === 390) {
-        await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible();
+        await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('pagination-mobile.png') });
       }
 

@@ -45,7 +45,7 @@ async function scrollToBottom(page: Page) {
 test('the header stays pinned to the top of the viewport while scrolling', async ({ page }) => {
   // Discover is reliably taller than any viewport we test at.
   await page.goto('/discover');
-  await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible({
+  await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible({
     timeout: 20_000,
   });
 
@@ -90,7 +90,7 @@ test('the search trigger stays clickable once the page is scrolled', async ({ pa
 
 test('the sidebar trigger stays clickable once the page is scrolled', async ({ page }) => {
   await page.goto('/discover');
-  await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible({
+  await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible({
     timeout: 20_000,
   });
 
@@ -184,7 +184,7 @@ test('the page never scrolls horizontally', async ({ page }) => {
 
 test('the skip link lands the content below the header, not behind it', async ({ page }) => {
   await page.goto('/discover');
-  await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible({
+  await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible({
     timeout: 20_000,
   });
 
@@ -195,8 +195,8 @@ test('the skip link lands the content below the header, not behind it', async ({
   await skipLink.press('Enter');
 
   const header = await headerRect(page);
-  const contentTop = await page.evaluate(() =>
-    Math.round(document.getElementById('content')!.getBoundingClientRect().top),
+  const contentTop = await page.locator('#content:visible').evaluate((element) =>
+    Math.round(element.getBoundingClientRect().top),
   );
 
   // Below the header (the regression is `contentTop < header.height`, i.e. the

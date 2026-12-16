@@ -25,7 +25,7 @@ async function expectDiscoverShell(page: Page) {
   await expect(page.getByRole('button', { name: /^tv shows$/i })).toBeVisible();
 
   await expect(page.getByRole('button', { name: /^filters(?: \(\d+\))?$/i })).toBeVisible();
-  await expect(page.locator('#content')).toBeVisible();
+  await expect(page.locator('#content:visible')).toBeVisible();
 }
 
 async function selectOption(page: Page, label: string, option: string) {
@@ -44,7 +44,7 @@ async function waitForDiscoverUrl(page: Page, matcher: RegExp) {
 // Waits for the results region to settle into either a populated grid or a
 // graceful empty state, without asserting on specific (volatile) TMDB titles.
 async function expectResultsSettled(page: Page, mediaType: 'movie' | 'tv') {
-  const container = page.locator('#content');
+  const container = page.locator('#content:visible');
   const cards = container.locator(`a[href^="/${mediaType}/"]`);
   const emptyState = container.getByText(/no .*(found|was found)/i);
 

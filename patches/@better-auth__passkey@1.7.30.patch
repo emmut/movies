@@ -1,5 +1,5 @@
 diff --git a/dist/client.mjs b/dist/client.mjs
-index d7a7acfbf8838500b8d702aa1b0c305eb4557684..049d05b0bfa32ccc6d4d0158ebe211563e20c9e7 100644
+index 679cad6..71041ae 100644
 --- a/dist/client.mjs
 +++ b/dist/client.mjs
 @@ -28,6 +28,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
@@ -10,7 +10,23 @@ index d7a7acfbf8838500b8d702aa1b0c305eb4557684..049d05b0bfa32ccc6d4d0158ebe21156
  					message: PASSKEY_ERROR_CODES.AUTH_CANCELLED.message,
  					status: 400,
  					statusText: "BAD_REQUEST"
-@@ -136,6 +137,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
+@@ -118,6 +119,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
+ 					data: null,
+ 					error: {
+ 						code: e.code,
++						cause: e.cause,
+ 						message: PASSKEY_ERROR_CODES.PREVIOUSLY_REGISTERED.message,
+ 						status: 400,
+ 						statusText: "BAD_REQUEST"
+@@ -127,6 +129,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
+ 					data: null,
+ 					error: {
+ 						code: e.code,
++						cause: e.cause,
+ 						message: PASSKEY_ERROR_CODES.REGISTRATION_CANCELLED.message,
+ 						status: 400,
+ 						statusText: "BAD_REQUEST"
+@@ -136,6 +139,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
  					data: null,
  					error: {
  						code: e.code,
@@ -18,7 +34,7 @@ index d7a7acfbf8838500b8d702aa1b0c305eb4557684..049d05b0bfa32ccc6d4d0158ebe21156
  						message: e.message,
  						status: 400,
  						statusText: "BAD_REQUEST"
-@@ -146,6 +148,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
+@@ -146,6 +150,7 @@ const getPasskeyActions = ($fetch, { $listPasskeys, $store }) => {
  				data: null,
  				error: {
  					code: "UNKNOWN_ERROR",

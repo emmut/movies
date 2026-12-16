@@ -158,7 +158,7 @@ Native movie/TV pages now include image/video browsing, themes/keyword discovery
 
 ### Expo 58 and store assets
 
-Native uses Expo SDK 58 and its compatible React Native 0.88 module versions. React Native 0.88 scroll references use the component instance type; review-list footers follow the updated optional-component type. The Better Auth Expo client is pinned to match the existing 1.7.12 auth stack, and the RN Metro configuration matches 0.88.1.
+Native uses Expo SDK 58.1 and its compatible React Native 0.88 module versions. React Native 0.88 scroll references use the component instance type; review-list footers follow the updated optional-component type. The Better Auth Expo client is pinned to match the shared 1.7.30 auth stack, and the RN Metro configuration matches 0.88.2. SDK 58 still expects React 19.3.0 and TypeScript ~6.0.3; the shared workspace uses React 19.3.1 and TypeScript 7.0.2, so the Expo version check reports those existing exceptions.
 
 `assets/icon.png` is an opaque square 1024×1024 rendering of the existing web popcorn brand. `assets/adaptive-icon.png` supplies Android's padded transparent foreground; Expo config sets its background separately. Platforms apply their own icon masks. No store registration, signing identity, display-name availability or App Review approval is implied. See the roadmap's identity decision and device acceptance requirements before submission.
 

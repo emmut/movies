@@ -84,7 +84,7 @@ test('the loading skeleton is shown at the top when navigating from a scrolled p
         routeSkeleton:
           Array.from(document.querySelectorAll('[data-slot="skeleton"]')).some((el) =>
             el.checkVisibility(),
-          ) && !document.querySelector('#content')?.checkVisibility(),
+          ) && !Array.from(document.querySelectorAll('#content')).some((el) => el.checkVisibility()),
       });
     }, 25);
   });
@@ -92,7 +92,7 @@ test('the loading skeleton is shown at the top when navigating from a scrolled p
   // The sidebar is fixed, so its Discover link is clickable while scrolled.
   await page.getByRole('link', { name: 'Discover' }).click();
   await page.waitForURL(/\/discover/);
-  await expect(page.locator('#content')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#content:visible')).toBeVisible({ timeout: 15_000 });
 
   const samples = await page.evaluate(() => {
     clearInterval(window.__sampleTimer);

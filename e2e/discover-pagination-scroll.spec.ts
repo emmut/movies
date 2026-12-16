@@ -99,9 +99,12 @@ async function stopScrollSampling(page: Page) {
 
 /** The href of the first movie card currently in the results grid, or ''. */
 function firstCardHref(page: Page): Promise<string> {
-  return page.evaluate(
-    () => document.querySelector('#content a[href^="/movie/"]')?.getAttribute('href') ?? '',
-  );
+  return page.evaluate(() => {
+    const card = Array.from(document.querySelectorAll('#content a[href^="/movie/"]')).find(
+      (el) => el.checkVisibility(),
+    );
+    return card?.getAttribute('href') ?? '';
+  });
 }
 
 // Signed-in users get a heavier grid (list actions on every card), which moves
@@ -120,14 +123,16 @@ for (const signedIn of [false, true]) {
 
 async function paginateAndExpectResultsTop(page: Page) {
   await page.goto('/discover');
-  const container = page.locator('#content');
+  const container = page.locator('#content:visible');
   const firstCard = container.locator('a[href^="/movie/"]').first();
   await expect(firstCard).toBeVisible({ timeout: 20_000 });
 
   // The results container's offset is stable across pages, so capture it while
   // resting at the top: this is where "the top of the results" lives.
   const containerTop = await page.evaluate(() => {
-    const el = document.querySelector('#content')!;
+    const el = Array.from(document.querySelectorAll('#content')).find(
+      (element) => element.checkVisibility(),
+    )!;
     return Math.round(el.getBoundingClientRect().top + window.scrollY);
   });
   const header = await headerHeight(page);
@@ -173,7 +178,7 @@ async function paginateAndExpectResultsTop(page: Page) {
 
 test('scrolls to loading skeletons before the next Discover request finishes', async ({ page }) => {
   await page.goto('/discover?genreId=28');
-  const container = page.locator('#content');
+  const container = page.locator('#content:visible');
   await expect(container.locator('a[href^="/movie/"]').first()).toBeVisible();
   const firstHrefBefore = await firstCardHref(page);
   const containerTop = await container.evaluate((element) =>
@@ -241,7 +246,7 @@ test('shorter fetched and cached pages start scrolling from the clicked position
     await route.fulfill({ response, json: body });
   });
   await page.goto('/discover?genreId=28');
-  const cards = page.locator('#content a[href^="/movie/"]');
+  const cards = page.locator('#content:visible a[href^="/movie/"]');
   await expect(cards.first()).toBeVisible();
   const initialCount = await cards.count();
   expect(initialCount).toBeGreaterThan(4);
@@ -330,13 +335,15 @@ test('pagination for a user with saved providers preserves the provider filter',
   });
 
   await page.goto('/discover');
-  const firstCard = page.locator('#content a[href^="/movie/"]').first();
+  const firstCard = page.locator('#content:visible a[href^="/movie/"]').first();
   await expect(firstCard).toBeVisible({ timeout: 20_000 });
   const firstHrefBefore = await firstCardHref(page);
   expect(clientReads).toHaveLength(0);
 
   const containerTop = await page.evaluate(() => {
-    const el = document.querySelector('#content')!;
+    const el = Array.from(document.querySelectorAll('#content')).find(
+      (element) => element.checkVisibility(),
+    )!;
     return Math.round(el.getBoundingClientRect().top + window.scrollY);
   });
   const header = await headerHeight(page);

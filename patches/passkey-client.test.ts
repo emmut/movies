@@ -12,9 +12,20 @@ const registration = {
 };
 
 describe.each(['registration', 'authentication'])('Better Auth %s error boundary', (ceremony) => {
-  it.each(['NotAllowedError', 'SecurityError', 'UnknownError'])(
-    'preserves the actual %s cause without submitting verification',
-    async (name) => {
+  const cases = [
+    { name: 'NotAllowedError', expected: 'cancelled' },
+    { name: 'SecurityError', expected: 'failed' },
+    { name: 'UnknownError', expected: 'failed' },
+  ];
+  if (ceremony === 'registration') {
+    cases.push(
+      { name: 'AbortError', expected: 'cancelled' },
+      { name: 'InvalidStateError', expected: 'already-registered' },
+    );
+  }
+  it.each(cases)(
+    'preserves the actual $name cause without submitting verification',
+    async ({ name, expected }) => {
       vi.stubGlobal('PublicKeyCredential', class Credential {});
       const cause = new DOMException('prompt failed', name);
       const prompt = vi.fn().mockRejectedValue(cause);
@@ -39,9 +50,7 @@ describe.each(['registration', 'authentication'])('Better Auth %s error boundary
           : await actions.signIn.passkey();
       expect(prompt).toHaveBeenCalledOnce();
       expect(result.error).toHaveProperty('cause', cause);
-      expect(classifyPasskeyError(result.error)).toBe(
-        name === 'NotAllowedError' ? 'cancelled' : 'failed',
-      );
+      expect(classifyPasskeyError(result.error)).toBe(expected);
       expect(fetcher).toHaveBeenCalledTimes(1);
     },
   );

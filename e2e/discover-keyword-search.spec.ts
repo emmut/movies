@@ -22,17 +22,25 @@ for (const width of [1920, 1280, 390]) {
       await expect(removeTimeTravel).toBeVisible({ timeout: 15_000 });
       await expect(input).toHaveValue('');
 
+      // nuqs updates the controls immediately, then flushes the URL asynchronously.
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('keywordId'))
+        .toMatch(/^\d+$/);
       const params = new URL(page.url()).searchParams;
       expect(params.get('mediaType')).toBe('tv');
       expect(params.get('genreId')).toBe('35');
       expect(params.get('sort_by')).toBe('vote_count.desc');
       expect(params.get('page') ?? '1').toBe('1');
-      expect(params.get('keywordId')).toMatch(/^\d+$/);
+      const timeTravelId = params.get('keywordId')!;
 
       await input.fill('monster');
       await page.getByRole('option', { name: 'monster', exact: true }).click({ timeout: 15_000 });
       await expect(panel.getByRole('button', { name: 'Remove keyword monster', exact: true })).toBeVisible({ timeout: 15_000 });
-      expect(new URL(page.url()).searchParams.get('keywordId')?.split(',')).toHaveLength(2);
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('keywordId')?.split(','))
+        .toHaveLength(2);
+      const keywordIds = new URL(page.url()).searchParams.get('keywordId')!.split(',');
+      expect(keywordIds).toContain(timeTravelId);
 
       await input.fill('time travel');
       await expect(page.getByText('Searching tags…')).toHaveCount(0, { timeout: 15_000 });
@@ -43,9 +51,16 @@ for (const width of [1920, 1280, 390]) {
 
       await removeTimeTravel.click();
       await expect(removeTimeTravel).toHaveCount(0);
-      expect(new URL(page.url()).searchParams.get('keywordId')?.split(',')).toHaveLength(1);
+      const monsterId = keywordIds.find((id) => id !== timeTravelId);
+      expect(monsterId).toBeDefined();
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('keywordId'))
+        .toBe(monsterId);
       await page.goBack();
       await expect(removeTimeTravel).toBeVisible();
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('keywordId')?.split(',').sort())
+        .toEqual([...keywordIds].sort());
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     });
   });
