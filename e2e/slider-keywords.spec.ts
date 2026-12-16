@@ -63,7 +63,7 @@ test('keyword bubbles open Discover with a removable named filter', async ({ pag
   await openDiscoverFilters(page);
   const remove = page.getByRole('dialog', { name: 'Filters', exact: true }).getByRole('button', { name: `Remove keyword ${name}`, exact: true });
   await expect(remove).toBeVisible();
-  await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible();
+  await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible();
   await remove.click();
   await expect(page).not.toHaveURL(/keywordId=/);
   await expect(remove).toHaveCount(0);
@@ -78,7 +78,7 @@ test('Discover keyword links retain the keyword through paging and media changes
   await openDiscoverFilters(page);
   await expect(page.getByRole('dialog', { name: 'Filters', exact: true }).getByRole('button', { name: /^Remove keyword / })).toBeVisible();
   await closeDiscoverFilters(page);
-  await expect(page.locator('#content a[href^="/movie/"]').first()).toBeVisible();
+  await expect(page.locator('#content:visible a[href^="/movie/"]').first()).toBeVisible();
   await page.getByRole('button', { name: /go to next page/i }).click();
   await expect(page).toHaveURL(/page=3/);
   expect(new URL(page.url()).searchParams.get('keywordId')).toBe('818');
@@ -86,7 +86,7 @@ test('Discover keyword links retain the keyword through paging and media changes
   await expect(page).toHaveURL(/mediaType=tv/);
   expect(new URL(page.url()).searchParams.get('keywordId')).toBe('818');
   expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
-  await expect(page.locator('#content a[href^="/tv/"]').first()).toBeVisible();
+  await expect(page.locator('#content:visible a[href^="/tv/"]').first()).toBeVisible();
 });
 
 test('Clear all removes keyword filters too', async ({ page }) => {

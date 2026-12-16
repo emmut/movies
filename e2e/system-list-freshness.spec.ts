@@ -76,7 +76,7 @@ async function returnToWeb(page: Page) {
 }
 
 async function webOrder(page: Page) {
-  return page.locator('#content h3').allTextContents();
+  return page.locator('#content:visible h3').allTextContents();
 }
 
 async function assertWriteThrough(

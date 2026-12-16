@@ -41,7 +41,7 @@ for (const width of [1220, 390, 320]) {
       await expect(panel.getByRole('button', { name: 'Remove keyword based on novel or book', exact: true })).toBeVisible();
       await expect.poll(async () => {
         const panelWidth = (await panel.boundingBox())!.width;
-        const contentWidth = (await page.locator('#content').boundingBox())!.width;
+        const contentWidth = (await page.locator('#content:visible').boundingBox())!.width;
         return Math.abs(panelWidth - Math.min(672, contentWidth));
       }).toBeLessThan(1);
       expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);

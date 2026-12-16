@@ -11,13 +11,16 @@ function stubBrowser({
   url,
   contentElement,
   reducedMotion = false,
+  hiddenContentElement,
 }: {
   url: string;
   reducedMotion?: boolean;
+  hiddenContentElement?: { scrollIntoView: () => void };
   contentElement: { scrollIntoView: () => void; getBoundingClientRect?: () => void } | null;
 }) {
   const results = contentElement && {
     getBoundingClientRect: vi.fn(),
+    getClientRects: vi.fn(() => [{}]),
     ...contentElement,
   };
   const location = { href: url };
@@ -35,8 +38,18 @@ function stubBrowser({
     documentElement: { scrollHeight: 2400 },
     addEventListener: documentEvents.addEventListener.bind(documentEvents),
     removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
-    getElementById: vi.fn(function getElementById(id: string) {
-      return id === 'content' ? results : null;
+    querySelectorAll: vi.fn(function querySelectorAll(selector: string) {
+      if (selector !== '#content') {
+        return [];
+      }
+      const elements = [];
+      if (hiddenContentElement) {
+        elements.push({ ...hiddenContentElement, getClientRects: () => [] });
+      }
+      if (results) {
+        elements.push(results);
+      }
+      return elements;
     }),
   });
 
@@ -131,6 +144,30 @@ describe('scrollToContentIfScheduled', () => {
     vi.advanceTimersByTime(200);
     markPaginationContentReady(3);
     expect(bodyStyle.minHeight).toBe('');
+  });
+
+  it('ignores retained hidden results until the active results are rendered', () => {
+    const hiddenScroll = vi.fn();
+    const visibleScroll = vi.fn();
+    stubBrowser({
+      url: 'http://app.test/discover?page=2',
+      contentElement: null,
+      hiddenContentElement: { scrollIntoView: hiddenScroll },
+      reducedMotion: true,
+    });
+    scheduleScrollToContent('?page=2');
+    scrollToContentIfScheduled();
+    expect(hiddenScroll).not.toHaveBeenCalled();
+
+    stubBrowser({
+      url: 'http://app.test/discover?page=2',
+      contentElement: { scrollIntoView: visibleScroll },
+      hiddenContentElement: { scrollIntoView: hiddenScroll },
+      reducedMotion: true,
+    });
+    scrollToContentIfScheduled();
+    expect(visibleScroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'start' });
+    expect(hiddenScroll).not.toHaveBeenCalled();
   });
 
   it('lets the browser handle reduced motion without an animation loop', () => {

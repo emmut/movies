@@ -25,7 +25,7 @@ async function settledScrollY(page: Page): Promise<number> {
 
 test('go back from a movie restores the discover reading position', async ({ page }) => {
   await page.goto('/discover?page=2');
-  const cards = page.locator('#content a[href^="/movie/"]');
+  const cards = page.locator('#content:visible a[href^="/movie/"]');
   await expect(cards.first()).toBeVisible({ timeout: 20_000 });
 
   // Read from the middle of the list, like a browsing user.
@@ -37,7 +37,9 @@ test('go back from a movie restores the discover reading position', async ({ pag
 
   // Click a card that is fully in view, so the click itself doesn't scroll.
   const visibleIndex = await page.evaluate(() => {
-    const anchors = [...document.querySelectorAll('#content a[href^="/movie/"]')];
+    const anchors = [...document.querySelectorAll('#content a[href^="/movie/"]')].filter(
+      (anchor) => anchor.checkVisibility(),
+    );
     return anchors.findIndex((anchor) => {
       const rect = anchor.getBoundingClientRect();
       return rect.top >= 0 && rect.bottom <= window.innerHeight;

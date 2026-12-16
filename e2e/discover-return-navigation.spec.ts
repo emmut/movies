@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 test('returning to Discover reuses the rendered page without waiting for a server response', async ({ page }) => {
   await page.goto('/discover');
   await expect(page.getByRole('heading', { name: /^discover$/i })).toBeVisible();
-  await expect(page.locator('#content')).toBeVisible();
+  await expect(page.locator('#content:visible')).toBeVisible();
 
   await page.getByRole('link', { name: 'Movies home', exact: true }).click();
   await expect(page).toHaveURL('/');
@@ -27,6 +27,6 @@ test('returning to Discover reuses the rendered page without waiting for a serve
   await page.getByRole('link', { name: 'Discover', exact: true }).click();
   await expect(page).toHaveURL('/discover');
   await expect(page.getByRole('heading', { name: /^discover$/i })).toBeVisible();
-  await expect(page.locator('#content')).toBeVisible();
+  await expect(page.locator('#content:visible')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-discover-cache-test', 'same-document');
 });

@@ -54,13 +54,20 @@ function holdPageLayout() {
   return restoreLayout;
 }
 
+/** Next retains hidden Activity trees; only scroll the rendered results. */
+function findVisibleContent() {
+  return Array.from(document.querySelectorAll<HTMLElement>('#content')).find(
+    (element) => element.getClientRects().length > 0,
+  );
+}
+
 function restoreIfComplete(scroll: ScheduledScroll) {
   if (!scroll.contentReady || !scroll.scrollFinished) {
     return;
   }
   // WebKit can lay out an empty grid while React replaces the skeletons.
   // Flush the completed results layout before releasing the height hold.
-  document.getElementById('content')?.getBoundingClientRect();
+  findVisibleContent()?.getBoundingClientRect();
   scroll.restoreLayout();
   if (active === scroll) {
     active = null;
@@ -163,7 +170,7 @@ export function scrollToContentIfScheduled() {
     return;
   }
 
-  const results = document.getElementById('content');
+  const results = findVisibleContent();
   if (!results) {
     // At the destination but the results anchor isn't on screen yet (it can
     // mount in a later commit than the pagination controls) — keep the
