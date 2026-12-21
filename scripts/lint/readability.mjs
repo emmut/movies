@@ -1,30 +1,27 @@
-function collectOperators(node, sourceCode, operators) {
+function countLogicalOperators(node) {
   if (node.type !== 'LogicalExpression') {
-    return;
+    return 0;
   }
+  return 1 + countLogicalOperators(node.left) + countLogicalOperators(node.right);
+}
 
-  collectOperators(node.left, sourceCode, operators);
-  const operator = sourceCode.getFirstTokenBetween(
-    node.left,
-    node.right,
-    (token) => token.value === node.operator,
+function getConditionWidth(node, sourceCode) {
+  // A JSX branch is the rendered result, so measure the guard on its own.
+  const rendersJsx =
+    node.operator === '&&' && ['JSXElement', 'JSXFragment'].includes(node.right.type);
+  const condition = rendersJsx ? node.left : node;
+
+  // Measure tokens with one space between them, independent of source formatting.
+  const tokens = sourceCode.getTokens(condition);
+  return tokens.reduce(
+    (width, token) => width + token.range[1] - token.range[0],
+    tokens.length - 1,
   );
-  operators.push(operator);
-  collectOperators(node.right, sourceCode, operators);
 }
 
-function isLongInlineChain(node, operators) {
-  const { start, end } = node.loc;
-  return operators.length === 2 && start.line === end.line && end.column - start.column > 100;
-}
-
-function reportCrowdedLines(context, operators) {
-  const operatorsPerLine = Map.groupBy(operators, (operator) => operator.loc.start.line);
-  for (const line of operatorsPerLine.values()) {
-    if (line.length >= 3) {
-      context.report({ loc: line[2].loc, messageId: 'dense' });
-    }
-  }
+function isDenseChain(node, sourceCode) {
+  const count = countLogicalOperators(node);
+  return count >= 3 || (count === 2 && getConditionWidth(node, sourceCode) > 100);
 }
 
 export default {
@@ -33,7 +30,7 @@ export default {
       meta: {
         schema: [],
         messages: {
-          dense: 'Split this logical chain across lines or extract a named condition.',
+          dense: 'Extract a named condition or split this logical chain into separate expressions.',
         },
       },
       create(context) {
@@ -43,11 +40,7 @@ export default {
               return;
             }
 
-            const operators = [];
-            collectOperators(node, context.sourceCode, operators);
-
-            reportCrowdedLines(context, operators);
-            if (isLongInlineChain(node, operators)) {
+            if (isDenseChain(node, context.sourceCode)) {
               context.report({ node, messageId: 'dense' });
             }
           },

@@ -63,7 +63,8 @@ test('native Settings saves real providers and web reflects the same account', a
   baseURL,
 }) => {
   test.skip(!nativeUrl, 'Set PREFERENCE_TEST_NATIVE_URL to the exported local native browser app');
-  if (!nativeUrl || !apiUrl || !['localhost', '127.0.0.1'].includes(new URL(nativeUrl).hostname)) {
+  const hasNativeEndpoints = nativeUrl && apiUrl;
+  if (!hasNativeEndpoints || !['localhost', '127.0.0.1'].includes(new URL(nativeUrl).hostname)) {
     throw new Error('Native preference integration requires a local browser export and API');
   }
   if (!baseURL || !['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname)) {

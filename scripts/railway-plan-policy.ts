@@ -73,23 +73,17 @@ function allowRetiredCron(change: Change, name: string) {
     })
     .passthrough()
     .safeParse(change.previous);
-  if (
-    !retiredCrons.has(name) ||
-    !previous.success ||
-    Object.keys(previous.data.volumeAttachments ?? {}).length > 0
-  ) {
+  const isApprovedCron = retiredCrons.has(name) && previous.success;
+  if (!isApprovedCron || Object.keys(previous.data.volumeAttachments ?? {}).length > 0) {
     reject(`deletion of ${change.address} is not an approved stateless cron removal`);
   }
 }
 
 function allowRetiredAuthUrl(change: Change) {
   // Approved after the shared-auth rollout; all other variable deletions stay blocked.
-  if (
-    change.address !== 'service.api' ||
-    change.variable !== 'AUTH_URL' ||
-    change.path !== 'resources.service.api.variables.AUTH_URL' ||
-    change.severity !== 'destructive'
-  ) {
+  const isApiAuthUrl = change.address === 'service.api' && change.variable === 'AUTH_URL';
+  const isExpectedPath = change.path === 'resources.service.api.variables.AUTH_URL';
+  if (!isApiAuthUrl || !isExpectedPath || change.severity !== 'destructive') {
     reject('variable deletion is not an approved legacy auth cleanup');
   }
 }

@@ -59,12 +59,13 @@ export async function signInAnonymously(
 
   const capture = onCreated
     ? page
-        .waitForResponse(
-          (response) =>
-            response.request().method() === 'POST' &&
-            new URL(response.url()).pathname === '/api/auth/sign-in/anonymous' &&
-            response.ok(),
-        )
+        .waitForResponse((response) => {
+          if (response.request().method() !== 'POST') {
+            return false;
+          }
+          const isAnonymousSignIn = new URL(response.url()).pathname === '/api/auth/sign-in/anonymous';
+          return isAnonymousSignIn && response.ok();
+        })
         .then(async (response) => {
           const created = z
             .object({ user: z.object({ id: z.string().min(1), isAnonymous: z.literal(true) }) })

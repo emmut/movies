@@ -17,11 +17,8 @@ export function cacheEventHeaders(body: string, secret: string, now = Date.now()
 export function verifyCacheEvent(body: string, headers: Headers, secret: string, now = Date.now()) {
   const time = Number(headers.get('x-cache-time'));
   const provided = headers.get('x-cache-signature') ?? '';
-  if (
-    !Number.isSafeInteger(time) ||
-    Math.abs(now - time) > 30_000 ||
-    !/^[a-f0-9]{64}$/.test(provided)
-  ) {
+  const hasInvalidTimestamp = !Number.isSafeInteger(time) || Math.abs(now - time) > 30_000;
+  if (hasInvalidTimestamp || !/^[a-f0-9]{64}$/.test(provided)) {
     return false;
   }
   const expected = cacheEventHeaders(body, secret, time)['x-cache-signature'];
