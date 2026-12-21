@@ -11,10 +11,12 @@ for (const input of ['mouse', 'hybrid', 'touch', 'tv-coarse', 'tv-none', 'tv-tou
         window.matchMedia = function (query) {
           const result = original(query);
           if (/\((any-)?(hover|pointer):/.test(query)) {
+            const matchesFine = query === '(any-pointer: fine)' && fine;
+            const matchesCoarse = /^\((any-)?pointer: coarse\)$/.test(query) && coarse;
+            const hasPointer = fine || coarse;
+            const matchesNone = /^\((any-)?pointer: none\)$/.test(query) && !hasPointer;
             Object.defineProperty(result, 'matches', {
-              value: (query === '(any-pointer: fine)' && fine) ||
-                (/^\((any-)?pointer: coarse\)$/.test(query) && coarse) ||
-                (/^\((any-)?pointer: none\)$/.test(query) && !fine && !coarse),
+              value: matchesFine || matchesCoarse || matchesNone,
             });
           }
           return result;

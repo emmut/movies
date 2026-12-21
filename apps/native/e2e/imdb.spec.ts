@@ -221,22 +221,22 @@ test('related-title navigation never displays the preceding title’s IMDb ratin
       return;
     }
     const input = readInput(route.request());
+    const isMovieRecommendation = input.id === 42 && input.kind === 'recommendations';
     await route.fulfill({
       json: {
-        json:
-          input.id === 42 && input.kind === 'recommendations'
-            ? [
-                {
-                  id: 43,
-                  type: 'movie',
-                  title: 'Another title',
-                  releaseDate: '2025',
-                  posterUrl: null,
-                  backdropUrl: null,
-                  rating: 7.2,
-                },
-              ]
-            : [],
+        json: isMovieRecommendation
+          ? [
+              {
+                id: 43,
+                type: 'movie',
+                title: 'Another title',
+                releaseDate: '2025',
+                posterUrl: null,
+                backdropUrl: null,
+                rating: 7.2,
+              },
+            ]
+          : [],
       },
       headers: corsHeaders,
     });

@@ -92,8 +92,9 @@ test('shows loading, distinguishes outage from not found, and retries', async ({
     if (await preflight(route)) {
       return;
     }
+    const errorStatus = state === 'missing' ? 404 : 500;
     await route.fulfill({
-      status: state === 'ready' ? 200 : state === 'missing' ? 404 : 500,
+      status: state === 'ready' ? 200 : errorStatus,
       headers: corsHeaders,
       json:
         state === 'ready'
@@ -102,7 +103,7 @@ test('shows loading, distinguishes outage from not found, and retries', async ({
               json: {
                 code: state === 'missing' ? 'NOT_FOUND' : 'INTERNAL_SERVER_ERROR',
                 message: state === 'missing' ? 'Title not found' : 'Internal server error',
-                status: state === 'missing' ? 404 : 500,
+                status: errorStatus,
                 defined: state === 'missing',
               },
             },

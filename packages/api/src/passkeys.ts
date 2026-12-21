@@ -116,21 +116,17 @@ export function passkeyFailureMessage(reason: PasskeyFailure, fallback: string) 
 }
 
 function isDismissedBrowserPrompt(error: unknown) {
-  if (
-    !hasErrorCode(error, 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY') ||
-    typeof error !== 'object' ||
-    error === null ||
-    !Object.hasOwn(error, 'cause')
-  ) {
+  if (!hasErrorCode(error, 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY')) {
+    return false;
+  }
+  if (typeof error !== 'object' || error === null || !Object.hasOwn(error, 'cause')) {
     return false;
   }
   const cause = (error as { cause: unknown }).cause;
-  return (
-    typeof cause === 'object' &&
-    cause !== null &&
-    'name' in cause &&
-    cause.name === 'NotAllowedError'
-  );
+  if (typeof cause !== 'object' || cause === null) {
+    return false;
+  }
+  return 'name' in cause && cause.name === 'NotAllowedError';
 }
 
 /** Browser and native adapters classify returned and thrown failures consistently. */

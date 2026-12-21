@@ -8,7 +8,10 @@ export type NavigationPress = {
 };
 
 function hasModifierKey(event: NavigationPress) {
-  return Boolean(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey);
+  if (event.metaKey || event.ctrlKey) {
+    return true;
+  }
+  return Boolean(event.altKey || event.shiftKey);
 }
 
 function isPrimaryButton(event: NavigationPress) {

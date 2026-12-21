@@ -21,7 +21,10 @@ function parseFiniteNumber(value: string | undefined) {
 
 function parseVoteCount(value: string | undefined) {
   const parsed = parseFiniteNumber(value);
-  return parsed !== null && Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+  if (parsed === null || !Number.isInteger(parsed) || parsed < 0) {
+    return null;
+  }
+  return parsed;
 }
 
 /**
