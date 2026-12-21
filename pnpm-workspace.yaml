@@ -58,7 +58,7 @@ onlyBuiltDependencies:
 catalog:
   effect: ^4.2.1
   "@better-auth/expo": 1.7.25
-  "@orpc/client": ^1.16.2
+  "@orpc/client": ^1.17.4
   "@orpc/server": ^1.16.2
   "@playwright/test": ^1.65.1
   "@types/pg": ^8.23.1
