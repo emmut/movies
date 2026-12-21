@@ -1,8 +1,8 @@
 import { Writable } from 'node:stream';
 
-import { createApp } from '@server/app';
-import { createRequestLogger } from '@server/logger';
-import { mockServices } from '@server/test-services';
+import { createRequestLogger, effectLoggerLayer } from '@server/logger';
+import { createTestApp, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { pino, type Logger } from 'pino';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -23,10 +23,10 @@ function setup(level: string) {
   });
   const logger: Logger = pino({ level }, destination);
   const services = mockServices({
-    home: { list: vi.fn().mockResolvedValue([]), trending: vi.fn() },
+    home: { list: vi.fn().mockReturnValue(Effect.succeed([])), trending: vi.fn() },
   });
-  const app = createApp(services, { middleware: [createRequestLogger(logger)] });
-  return { app, lines };
+  const app = createTestApp(services, { middleware: [createRequestLogger(logger)] });
+  return { app, lines, logger };
 }
 
 describe('request logger', () => {
@@ -45,4 +45,24 @@ describe('request logger', () => {
     await app.request('/health');
     expect(lines).toHaveLength(0);
   });
+});
+
+it('sends structured Effect log annotations through the host logger at the correct level', async () => {
+  const { lines, logger } = setup('warn');
+  await Effect.runPromise(
+    Effect.logInfo('Filter this message').pipe(
+      Effect.andThen(Effect.logError('Title write-through failed')),
+      Effect.annotateLogs({ resourceType: 'movie', resourceId: 42 }),
+      Effect.provide(effectLoggerLayer(logger)),
+    ),
+  );
+
+  expect(lines).toEqual([
+    expect.objectContaining({
+      level: 50,
+      msg: 'Title write-through failed',
+      resourceType: 'movie',
+      resourceId: 42,
+    }),
+  ]);
 });

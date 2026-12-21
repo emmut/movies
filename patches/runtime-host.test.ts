@@ -1,12 +1,13 @@
+import { OperationError } from '@movies/api/effect-errors';
 import type { AppRouterClient } from '@movies/api/router';
 import { cacheEventHeaders } from '@movies/auth/cache-events';
 import { createAuthenticatedFetch } from '@native/lib/auth-transport';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { createApp } from '@server/app';
 import { createCacheInvalidator } from '@server/cache-invalidation';
 import { mockAuth, testSession } from '@server/test-auth';
-import { mockServices } from '@server/test-services';
+import { createTestApp, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { revalidateTag } from 'next/cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -36,8 +37,10 @@ beforeEach(() => {
   revoked = false;
   unavailableCallback = false;
   services = mockServices();
-  vi.mocked(services.home.list).mockResolvedValue([]);
-  vi.mocked(services.preferences.setRegion).mockImplementation(async (_user, input) => input);
+  vi.mocked(services.home.list).mockReturnValue(Effect.succeed([]));
+  vi.mocked(services.preferences.setRegion).mockImplementation((_user, input) =>
+    Effect.succeed(input),
+  );
   const auth = mockAuth();
   vi.mocked(auth.api.getSession).mockImplementation(async (input) => {
     const cookie = new Headers(input?.headers).get('cookie');
@@ -51,7 +54,7 @@ beforeEach(() => {
         : invalidate(new Request(url, init)),
     onError: deliveryError,
   });
-  const app = createApp(services, { auth, onMutation: callback });
+  const app = createTestApp(services, { auth, onMutation: callback });
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     requests.push(request.clone());
@@ -119,8 +122,8 @@ describe('single Hono runtime', () => {
     await expect(
       client(true).preferences.setRegion({ region: 'INVALID' } as never),
     ).rejects.toThrow();
-    vi.mocked(services.preferences.setRegion).mockRejectedValueOnce(
-      new Error('database unavailable'),
+    vi.mocked(services.preferences.setRegion).mockReturnValueOnce(
+      Effect.fail(new OperationError({ cause: new Error('database unavailable') })),
     );
     await expect(client(false).preferences.setRegion({ region: 'US' })).rejects.toThrow();
     expect(revalidateTag).not.toHaveBeenCalled();

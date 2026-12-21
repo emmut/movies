@@ -1,18 +1,11 @@
-/**
- * Runs `fn` over every item and keeps the results that resolved, preserving
- * order. Use it where one failed lookup (e.g. a title TMDB no longer has)
- * should drop that item rather than fail the whole page.
- */
-export async function fulfilledValues<T, R>(
+import { Effect, Result } from 'effect';
+
+/** Keep successful lookups in input order when individual resources may be unavailable. */
+export function fulfilledValues<T, A, E, R>(
   items: readonly T[],
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const settled = await Promise.allSettled(items.map(fn));
-  const values: R[] = [];
-  for (const result of settled) {
-    if (result.status === 'fulfilled') {
-      values.push(result.value);
-    }
-  }
-  return values;
+  read: (item: T) => Effect.Effect<A, E, R>,
+): Effect.Effect<A[], never, R> {
+  return Effect.all(items.map(read), { mode: 'result', concurrency: 'unbounded' }).pipe(
+    Effect.map((results) => results.filter(Result.isSuccess).map((result) => result.success)),
+  );
 }

@@ -1,3 +1,6 @@
+import { Effect } from 'effect';
+
+import type { OperationError } from './effect-errors';
 import { parseSearchQuery, type ParsedSearchQuery } from './parse-search-query';
 import type { SearchIndexHit, SearchIndexOptions } from './search-index-model';
 import { rankByTitleMatch, type RankableResult } from './search-rank';
@@ -30,19 +33,25 @@ export type SearchSources = {
     query: string,
     page: string,
     year?: number,
-  ): Promise<{ movies: Movie[]; totalPages: number; totalResults: number }>;
+  ): Effect.Effect<{ movies: Movie[]; totalPages: number; totalResults: number }, OperationError>;
   tv(
     query: string,
     page: string,
     year?: number,
-  ): Promise<{ tvShows: TvShow[]; totalPages: number; totalResults: number }>;
+  ): Effect.Effect<{ tvShows: TvShow[]; totalPages: number; totalResults: number }, OperationError>;
   persons(
     query: string,
     page: string,
-  ): Promise<{ persons: SearchedPerson[]; totalPages: number; totalResults: number }>;
-  multi(query: string, page: string): Promise<SearchMultiResult>;
-  fuzzy(query: string, options: SearchIndexOptions): Promise<SearchIndexHit[]>;
-  hydrate(hits: SearchIndexHit[]): Promise<MultiSearchResult[]>;
+  ): Effect.Effect<
+    { persons: SearchedPerson[]; totalPages: number; totalResults: number },
+    OperationError
+  >;
+  multi(query: string, page: string): Effect.Effect<SearchMultiResult, OperationError>;
+  fuzzy(
+    query: string,
+    options: SearchIndexOptions,
+  ): Effect.Effect<SearchIndexHit[], OperationError>;
+  hydrate(hits: SearchIndexHit[]): Effect.Effect<MultiSearchResult[], OperationError>;
   poster<T extends { poster_path: string | null }>(item: T): T;
   profile<T extends { profile_path: string | null }>(item: T): T;
 };
@@ -80,21 +89,18 @@ export function createSearchEngine(sources: SearchSources) {
    * is a convenience layer, so a failure (an empty preview database, an
    * outage) degrades to no extra results rather than failing the search.
    */
-  async function fuzzyHits(
-    title: string,
-    page: string,
-    limit: number,
-    mediaType?: FuzzyMediaType,
-  ): Promise<SearchIndexHit[]> {
+  function fuzzyHits(title: string, page: string, limit: number, mediaType?: FuzzyMediaType) {
     if (page !== '1') {
-      return [];
+      return Effect.succeed([]);
     }
-    try {
-      return await searchIndexFuzzy(title, { mediaType, limit });
-    } catch (error) {
-      console.error('Fuzzy search index unavailable; skipping:', error);
-      return [];
-    }
+    return searchIndexFuzzy(title, { mediaType, limit }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          console.error('Fuzzy search index unavailable; skipping:', error.cause);
+          return [];
+        }),
+      ),
+    );
   }
 
   function withImageUrls(result: MultiSearchResponse['results'][number]) {
@@ -172,20 +178,20 @@ export function createSearchEngine(sources: SearchSources) {
    * first, up to `limit`. Only these need a details fetch; hits TMDB also
    * returned already carry full display data.
    */
-  async function hydrateMissing<M extends FuzzyMediaType | undefined>(
-    hits: SearchIndexHit[],
+  const hydrateMissing = Effect.fnUntraced(function* <M extends FuzzyMediaType | undefined>(
+    hits: readonly SearchIndexHit[],
     tmdb: SearchHit[],
     limit: number,
     mediaType: M,
-  ): Promise<IndexHit<M>[]> {
+  ): Effect.fn.Return<IndexHit<M>[], OperationError> {
     const known = new Set(tmdb.map((result) => keyOf(result, mediaType)));
     const missing = hits.filter((hit) => !known.has(keyOfHit(hit))).slice(0, limit);
     if (missing.length === 0) {
       return [];
     }
-    const hydrated = await hydrateSearchIndexHits(missing);
+    const hydrated = yield* hydrateSearchIndexHits(missing);
     return hydrated.filter(isIndexHitOf(mediaType));
-  }
+  });
 
   /**
    * Reciprocal-rank fusion of TMDB's page with the index's ranking. Each source
@@ -195,7 +201,7 @@ export function createSearchEngine(sources: SearchSources) {
    */
   function fuseByRank<T extends SearchHit, H extends SearchHit>(
     tmdb: T[],
-    hits: SearchIndexHit[],
+    hits: readonly SearchIndexHit[],
     hydrated: H[],
     mediaType?: FuzzyMediaType,
   ): (T | H)[] {
@@ -223,28 +229,31 @@ export function createSearchEngine(sources: SearchSources) {
    * When TMDB is empty the index page
    * stands in for it as a single page, in the index's own order.
    */
-  async function completeWithIndex<T extends SearchHit, M extends FuzzyMediaType | undefined>(
-    tmdbPage: Promise<SearchPage<T>>,
+  const completeWithIndex = Effect.fnUntraced(function* <
+    T extends SearchHit,
+    M extends FuzzyMediaType | undefined,
+  >(
+    tmdbPage: Effect.Effect<SearchPage<T>, OperationError>,
     { parsed, mediaType, page, limit, mode }: IndexOptions<M>,
-  ): Promise<SearchPage<T | IndexHit<M>>> {
+  ): Effect.fn.Return<SearchPage<T | IndexHit<M>>, OperationError> {
     const { title } = parsed;
     const shouldMergeIndex = mode === 'merge' && parsed.year === undefined;
 
     // In merge mode the index query runs alongside TMDB; in fallback mode it
     // only runs when TMDB found nothing.
-    const indexRequest = shouldMergeIndex ? fuzzyHits(title, page, limit, mediaType) : undefined;
-    const tmdb = await tmdbPage;
+    const [tmdb, mergedHits] = shouldMergeIndex
+      ? yield* Effect.all([tmdbPage, fuzzyHits(title, page, limit, mediaType)], {
+          concurrency: 'unbounded',
+        })
+      : ([yield* tmdbPage, []] as const);
     const tmdbEmpty = tmdb.results.length === 0;
-
-    let hits: SearchIndexHit[] = [];
-    if (indexRequest) {
-      hits = await indexRequest;
-    } else if (tmdbEmpty) {
-      hits = await fuzzyHits(title, page, limit, mediaType);
-    }
+    const shouldUseIndexFallback = !shouldMergeIndex && tmdbEmpty;
+    const hits = shouldUseIndexFallback
+      ? yield* fuzzyHits(title, page, limit, mediaType)
+      : mergedHits;
 
     const hydrationLimit = tmdbEmpty ? limit : HYDRATION_CAP;
-    const hydratedCandidates = await hydrateMissing(hits, tmdb.results, hydrationLimit, mediaType);
+    const hydratedCandidates = yield* hydrateMissing(hits, tmdb.results, hydrationLimit, mediaType);
     const hydrated = hydratedCandidates.filter((hit) => matchesSearchYear(hit, parsed.year));
 
     if (tmdbEmpty) {
@@ -256,7 +265,7 @@ export function createSearchEngine(sources: SearchSources) {
       results: rankedResults,
       totalPages: tmdb.totalPages,
     };
-  }
+  });
 
   type TmdbPage<T> = SearchPage<T> & { totalResults: number };
 
@@ -265,26 +274,26 @@ export function createSearchEngine(sources: SearchSources) {
    * when that has no matches at all, the raw query unfiltered so misparsed
    * titles still return results.
    */
-  async function fetchSingleTypePage<T>(
+  const fetchSingleTypePage = Effect.fnUntraced(function* <T>(
     parsed: ParsedSearchQuery,
     query: string,
-    fetchPage: (title: string, year?: number) => Promise<TmdbPage<T>>,
-  ): Promise<SearchPage<T>> {
+    fetchPage: (title: string, year?: number) => Effect.Effect<TmdbPage<T>, OperationError>,
+  ): Effect.fn.Return<SearchPage<T>, OperationError> {
     if (hasQueryFilters(parsed)) {
-      const filtered = await fetchPage(parsed.title, parsed.year);
+      const filtered = yield* fetchPage(parsed.title, parsed.year);
       if (filtered.totalResults > 0) {
         return filtered;
       }
     }
-    return fetchPage(query);
-  }
+    return yield* fetchPage(query);
+  });
 
-  async function searchMultiMovies(
+  const searchMultiMovies = Effect.fnUntraced(function* (
     title: string,
     page: string,
     year?: number,
-  ): Promise<SearchMultiResult | null> {
-    const { movies, totalPages, totalResults } = await fetchMoviesBySearchQuery(title, page, year);
+  ): Effect.fn.Return<SearchMultiResult | null, OperationError> {
+    const { movies, totalPages, totalResults } = yield* fetchMoviesBySearchQuery(title, page, year);
 
     if (totalResults === 0) {
       return null;
@@ -294,14 +303,14 @@ export function createSearchEngine(sources: SearchSources) {
       results: movies.map((movie) => ({ ...movie, media_type: 'movie' as const })),
       totalPages,
     };
-  }
+  });
 
-  async function searchMultiTvShows(
+  const searchMultiTvShows = Effect.fnUntraced(function* (
     title: string,
     page: string,
     year?: number,
-  ): Promise<SearchMultiResult | null> {
-    const { tvShows, totalPages, totalResults } = await fetchTvShowsBySearchQuery(
+  ): Effect.fn.Return<SearchMultiResult | null, OperationError> {
+    const { tvShows, totalPages, totalResults } = yield* fetchTvShowsBySearchQuery(
       title,
       page,
       year,
@@ -315,13 +324,13 @@ export function createSearchEngine(sources: SearchSources) {
       results: tvShows.map((tvShow) => ({ ...tvShow, media_type: 'tv' as const })),
       totalPages,
     };
-  }
+  });
 
-  async function searchMultiPersons(
+  const searchMultiPersons = Effect.fnUntraced(function* (
     title: string,
     page: string,
-  ): Promise<SearchMultiResult | null> {
-    const { persons, totalPages, totalResults } = await fetchPersonsBySearchQuery(title, page);
+  ): Effect.fn.Return<SearchMultiResult | null, OperationError> {
+    const { persons, totalPages, totalResults } = yield* fetchPersonsBySearchQuery(title, page);
 
     if (totalResults === 0) {
       return null;
@@ -331,12 +340,12 @@ export function createSearchEngine(sources: SearchSources) {
       results: persons.map((person) => ({ ...person, media_type: 'person' as const })),
       totalPages,
     };
-  }
+  });
 
-  async function searchMultiByType(
+  function searchMultiByType(
     parsed: ParsedSearchQuery,
     page: string,
-  ): Promise<SearchMultiResult | null> {
+  ): Effect.Effect<SearchMultiResult | null, OperationError> {
     if (parsed.mediaType === 'movie') {
       return searchMultiMovies(parsed.title, page, parsed.year);
     }
@@ -348,16 +357,19 @@ export function createSearchEngine(sources: SearchSources) {
     return searchMultiPersons(parsed.title, page);
   }
 
-  async function searchMultiYearFanout(
+  const searchMultiYearFanout = Effect.fnUntraced(function* (
     title: string,
     page: string,
     year: number,
-  ): Promise<SearchMultiResult | null> {
-    const [movieResults, tvResults, personResults] = await Promise.all([
-      fetchMoviesBySearchQuery(title, page, year),
-      fetchTvShowsBySearchQuery(title, page, year),
-      fetchPersonsBySearchQuery(title, page),
-    ]);
+  ): Effect.fn.Return<SearchMultiResult | null, OperationError> {
+    const [movieResults, tvResults, personResults] = yield* Effect.all(
+      [
+        fetchMoviesBySearchQuery(title, page, year),
+        fetchTvShowsBySearchQuery(title, page, year),
+        fetchPersonsBySearchQuery(title, page),
+      ],
+      { concurrency: 'unbounded' },
+    );
 
     const totalResults =
       movieResults.totalResults + tvResults.totalResults + personResults.totalResults;
@@ -376,12 +388,12 @@ export function createSearchEngine(sources: SearchSources) {
       results: merged,
       totalPages: Math.max(movieResults.totalPages, tvResults.totalPages, personResults.totalPages),
     };
-  }
+  });
 
-  async function searchMultiFiltered(
+  function searchMultiFiltered(
     parsed: ParsedSearchQuery,
     page: string,
-  ): Promise<SearchMultiResult | null> {
+  ): Effect.Effect<SearchMultiResult | null, OperationError> {
     if (parsed.mediaType !== undefined) {
       return searchMultiByType(parsed, page);
     }
@@ -390,7 +402,7 @@ export function createSearchEngine(sources: SearchSources) {
       return searchMultiYearFanout(parsed.title, page, parsed.year);
     }
 
-    return null;
+    return Effect.succeed(null);
   }
 
   /**
@@ -398,17 +410,17 @@ export function createSearchEngine(sources: SearchSources) {
    * year or media-type keyword and it finds anything, else the raw query on the
    * plain multi endpoint.
    */
-  async function fetchMultiPage(
+  const fetchMultiPage = Effect.fnUntraced(function* (
     parsed: ParsedSearchQuery,
     query: string,
     page: string,
-  ): Promise<SearchMultiResult> {
-    const filtered = await searchMultiFiltered(parsed, page);
+  ): Effect.fn.Return<SearchMultiResult, OperationError> {
+    const filtered = yield* searchMultiFiltered(parsed, page);
     if (filtered) {
       return filtered;
     }
-    return fetchMultiSearchQuery(query, page);
-  }
+    return yield* fetchMultiSearchQuery(query, page);
+  });
 
   /**
    * A trailing year in the query (e.g. "heat 1995") is used as a release-year
@@ -422,17 +434,22 @@ export function createSearchEngine(sources: SearchSources) {
    * @param page - The page number to fetch
    * @returns Object containing movies array and total pages
    */
-  async function getSearchMovies(query: string, page = 1): Promise<SearchMoviesResult> {
+  const getSearchMovies = Effect.fnUntraced(function* (
+    query: string,
+    page = 1,
+  ): Effect.fn.Return<SearchMoviesResult, OperationError> {
     const parsed = parseSearchQuery(query);
-    const { results, totalPages } = await completeWithIndex(
-      fetchSingleTypePage(parsed, query, async (title, year) => {
-        const { movies, ...rest } = await fetchMoviesBySearchQuery(title, String(page), year);
-        return { results: movies, ...rest };
-      }),
+    const { results, totalPages } = yield* completeWithIndex(
+      fetchSingleTypePage(parsed, query, (title, year) =>
+        Effect.gen(function* () {
+          const { movies, ...rest } = yield* fetchMoviesBySearchQuery(title, String(page), year);
+          return { results: movies, ...rest };
+        }),
+      ),
       { parsed, mediaType: 'movie', page: String(page), limit: INDEX_PAGE_LIMIT, mode: 'merge' },
     );
     return { movies: results.map(addPosterImageUrls), totalPages };
-  }
+  });
 
   /**
    * A trailing year in the query (e.g. "the office 2005") is used as a
@@ -445,17 +462,22 @@ export function createSearchEngine(sources: SearchSources) {
    * @param page - The page number to fetch
    * @returns Object containing TV shows array and total pages
    */
-  async function getSearchTvShows(query: string, page = 1): Promise<SearchTvShowsResult> {
+  const getSearchTvShows = Effect.fnUntraced(function* (
+    query: string,
+    page = 1,
+  ): Effect.fn.Return<SearchTvShowsResult, OperationError> {
     const parsed = parseSearchQuery(query);
-    const { results, totalPages } = await completeWithIndex(
-      fetchSingleTypePage(parsed, query, async (title, year) => {
-        const { tvShows, ...rest } = await fetchTvShowsBySearchQuery(title, String(page), year);
-        return { results: tvShows, ...rest };
-      }),
+    const { results, totalPages } = yield* completeWithIndex(
+      fetchSingleTypePage(parsed, query, (title, year) =>
+        Effect.gen(function* () {
+          const { tvShows, ...rest } = yield* fetchTvShowsBySearchQuery(title, String(page), year);
+          return { results: tvShows, ...rest };
+        }),
+      ),
       { parsed, mediaType: 'tv', page: String(page), limit: INDEX_PAGE_LIMIT, mode: 'merge' },
     );
     return { tvShows: results.map(addPosterImageUrls), totalPages };
-  }
+  });
 
   /**
    * Trailing year and media-type tokens (e.g. "brad pitt person") are stripped
@@ -468,31 +490,36 @@ export function createSearchEngine(sources: SearchSources) {
    * @param page - The page number to fetch
    * @returns Object containing persons array and total pages
    */
-  async function getSearchPersons(query: string, page = 1): Promise<SearchPersonsResult> {
+  const getSearchPersons = Effect.fnUntraced(function* (
+    query: string,
+    page = 1,
+  ): Effect.fn.Return<SearchPersonsResult, OperationError> {
     const parsed = parseSearchQuery(query);
-    const { results, totalPages } = await completeWithIndex(
-      fetchSingleTypePage(parsed, query, async (title) => {
-        const { persons, ...rest } = await fetchPersonsBySearchQuery(title, String(page));
-        return { results: persons, ...rest };
-      }),
+    const { results, totalPages } = yield* completeWithIndex(
+      fetchSingleTypePage(parsed, query, (title) =>
+        Effect.gen(function* () {
+          const { persons, ...rest } = yield* fetchPersonsBySearchQuery(title, String(page));
+          return { results: persons, ...rest };
+        }),
+      ),
       { parsed, mediaType: 'person', page: String(page), limit: INDEX_PAGE_LIMIT, mode: 'merge' },
     );
     return { persons: results.map(addProfileImageUrls), totalPages };
-  }
+  });
 
-  async function searchMulti(
+  const searchMulti = Effect.fnUntraced(function* (
     query: string,
     page: number,
     limit: number,
     mode: IndexMode,
-  ): Promise<SearchMultiResult> {
+  ): Effect.fn.Return<SearchMultiResult, OperationError> {
     const parsed = parseSearchQuery(query);
-    const { results, totalPages } = await completeWithIndex(
+    const { results, totalPages } = yield* completeWithIndex(
       fetchMultiPage(parsed, query, String(page)),
       { parsed, mediaType: parsed.mediaType, page: String(page), limit, mode },
     );
     return { results: results.map(withImageUrls), totalPages };
-  }
+  });
 
   /**
    * A trailing media-type keyword ("heat movie", "the office tv show",
@@ -510,8 +537,8 @@ export function createSearchEngine(sources: SearchSources) {
    * @param page - The page number to fetch
    * @returns Object containing mixed results array and total pages
    */
-  async function getSearchMulti(query: string, page = 1): Promise<SearchMultiResult> {
-    return await searchMulti(query, page, INDEX_PAGE_LIMIT, 'merge');
+  function getSearchMulti(query: string, page = 1) {
+    return searchMulti(query, page, INDEX_PAGE_LIMIT, 'merge');
   }
 
   /**
@@ -522,8 +549,8 @@ export function createSearchEngine(sources: SearchSources) {
    * @param query - The search query string, as typed.
    * @returns A single page of mixed results in the multi-search shape.
    */
-  async function getSearchSuggestions(query: string): Promise<SearchMultiResult> {
-    return await searchMulti(query, 1, SUGGESTION_LIMIT, 'fallback');
+  function getSearchSuggestions(query: string) {
+    return searchMulti(query, 1, SUGGESTION_LIMIT, 'fallback');
   }
 
   return {

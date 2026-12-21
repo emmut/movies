@@ -1,7 +1,6 @@
 import { AUTH_CLIENT_IP_HEADER, authProxyHeaders } from '@movies/auth/proxy';
-import { createApp } from '@server/app';
 import { createTestAuth } from '@server/test-auth';
-import { mockServices } from '@server/test-services';
+import { createTestApp, mockServices } from '@server/test-services';
 import { expect, it } from 'vite-plus/test';
 
 it('uses trusted ingress and signed web IPs for Better Auth limits, rejecting spoofed metadata', async () => {
@@ -11,7 +10,7 @@ it('uses trusted ingress and signed web IPs for Better Auth limits, rejecting sp
     advanced: { ipAddress: { ipAddressHeaders: [AUTH_CLIENT_IP_HEADER] } },
     rateLimit: { enabled: true, storage: 'memory' },
   });
-  const app = createApp(mockServices(), {
+  const app = createTestApp(mockServices(), {
     auth,
     authProxySecret: secret,
     clientIp: () => '203.0.113.77',

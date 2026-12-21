@@ -1,7 +1,8 @@
+import { OperationError } from '@movies/api/effect-errors';
 import type { SessionUser } from '@movies/api/session';
-import { createApp } from '@server/app';
 import { mockAuth } from '@server/test-auth';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const user: SessionUser = {
@@ -14,22 +15,24 @@ const user: SessionUser = {
 const itemId = '00000000-0000-4000-8000-000000000001';
 function setup(signedIn = true) {
   const systemLists = {
-    page: vi.fn().mockResolvedValue({
-      items: [],
-      totalItems: 0,
-      totalPages: 0,
-      currentPage: 1,
-      itemsPerPage: 20,
-      counts: { movie: 0, tv: 0 },
-      unavailableItems: 0,
-    }),
-    memberships: vi.fn().mockResolvedValue({ inWatchlist: true, watched: false }),
-    toggle: vi.fn().mockResolvedValue({ action: 'added' }),
-    move: vi.fn().mockResolvedValue({ success: true }),
-    options: vi.fn().mockResolvedValue([]),
+    page: vi.fn().mockReturnValue(
+      Effect.succeed({
+        items: [],
+        totalItems: 0,
+        totalPages: 0,
+        currentPage: 1,
+        itemsPerPage: 20,
+        counts: { movie: 0, tv: 0 },
+        unavailableItems: 0,
+      }),
+    ),
+    memberships: vi.fn().mockReturnValue(Effect.succeed({ inWatchlist: true, watched: false })),
+    toggle: vi.fn().mockReturnValue(Effect.succeed({ action: 'added' })),
+    move: vi.fn().mockReturnValue(Effect.succeed({ success: true })),
+    options: vi.fn().mockReturnValue(Effect.succeed([])),
   };
   const auth = mockAuth(signedIn ? user : null);
-  const app = createApp(mockServices({ systemLists }), { auth });
+  const app = createTestApp(mockServices({ systemLists }), { auth });
   return { systemLists, app, client: createTestClient(app, { Cookie: 'test-session' }) };
 }
 
@@ -118,8 +121,12 @@ describe('private system list procedures', () => {
   });
   it('does not label database failures as empty lists or absent membership', async () => {
     const { client, systemLists } = setup();
-    systemLists.page.mockRejectedValue(new Error('database unavailable'));
-    systemLists.memberships.mockRejectedValue(new Error('database unavailable'));
+    systemLists.page.mockReturnValue(
+      Effect.fail(new OperationError({ cause: new Error('database unavailable') })),
+    );
+    systemLists.memberships.mockReturnValue(
+      Effect.fail(new OperationError({ cause: new Error('database unavailable') })),
+    );
     await expect(client.systemLists.page({ listType: 'watchlist' })).rejects.toMatchObject({
       code: 'INTERNAL_SERVER_ERROR',
     });

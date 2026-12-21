@@ -1,8 +1,7 @@
 import { getSeriesCastMembers } from '@movies/api/cast-members';
 import 'server-only';
+import type { CatalogService } from '@movies/api/effect-services';
 import { aggregateCreditMetadataSchema as aggregateSchema } from '@movies/api/metadata';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { tmdbImageUrl } from '@movies/services/media-card';
 import { z } from 'zod';
 
@@ -17,9 +16,13 @@ const creditsSchema = z.object({
   crew: z.array(personSchema.extend({ job: z.string() })),
 });
 
-async function seriesCast(fetchTmdb: TmdbFetch, id: number) {
-  try {
-    const data = aggregateSchema.parse(await fetchTmdb(`/tv/${id}/aggregate_credits`));
+import { Effect } from 'effect';
+
+import { Tmdb } from './tmdb-reader';
+
+const seriesCast = Effect.fnUntraced(
+  function* (tmdb: Tmdb['Service'], id: number) {
+    const data = yield* tmdb.read(aggregateSchema, `/tv/${id}/aggregate_credits`);
     return getSeriesCastMembers(data.cast).map((person) => ({
       id: person.id,
       creditId: String(person.id),
@@ -28,10 +31,9 @@ async function seriesCast(fetchTmdb: TmdbFetch, id: number) {
       profileUrl: tmdbImageUrl(person.profile_path, 'w185'),
       episodeCount: person.episodeCount ?? 0,
     }));
-  } catch {
-    return null;
-  }
-}
+  },
+  Effect.orElseSucceed(() => null),
+);
 
 const writerJobs = new Set(['Writer', 'Screenplay', 'Story', 'Original Story']);
 
@@ -46,16 +48,17 @@ function creditPerson(person: z.infer<typeof personSchema>, role: string) {
 }
 
 /** Billed order and writing credits match the web movie/TV credits sections. */
-export function createCatalogCreditsService(fetchTmdb: TmdbFetch): Pick<CatalogService, 'credits'> {
+export const catalogCredits = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   return {
-    async credits({ id, type }) {
+    credits: Effect.fn('Catalog.credits')(function* ({ id, type }) {
       if (type === 'tv') {
-        const cast = await seriesCast(fetchTmdb, id);
+        const cast = yield* seriesCast(tmdb, id);
         if (cast) {
           return { cast, directors: [], writers: [] };
         }
       }
-      const data = creditsSchema.parse(await fetchTmdb<unknown>(`/${type}/${id}/credits`));
+      const data = yield* tmdb.read(creditsSchema, `/${type}/${id}/credits`);
       const cast = data.cast.map((person) => creditPerson(person, person.character));
       if (type !== 'movie') {
         return { cast, directors: [], writers: [] };
@@ -67,6 +70,6 @@ export function createCatalogCreditsService(fetchTmdb: TmdbFetch): Pick<CatalogS
         directors: crew.filter((person) => person.role === 'Director'),
         writers: crew.filter((person) => writerJobs.has(person.role)),
       };
-    },
-  };
-}
+    }),
+  } satisfies Pick<CatalogService, 'credits'>;
+});

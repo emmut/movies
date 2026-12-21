@@ -14,6 +14,8 @@
     "./certifications": "./src/certifications.ts",
     "./home": "./src/home.ts",
     "./router": "./src/router.ts",
+    "./effect-errors": "./src/effect-errors.ts",
+    "./effect-services": "./src/effect-services.ts",
     "./tmdb-fetch": "./src/tmdb-fetch.ts",
     "./discover": "./src/discover.ts",
     "./discover-params": "./src/discover-params.ts",
@@ -58,6 +60,7 @@
     "@orpc/client": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/tanstack-query": "^1.16.2",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },

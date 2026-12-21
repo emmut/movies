@@ -1,6 +1,14 @@
+import { Person } from '@movies/api/effect-services';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { TmdbRequestError } from '@movies/api/tmdb-fetch';
-import { createPersonService } from '@movies/services/person-service';
+import { personLayer } from '@movies/services/person-service';
+import { tmdbFixture } from '@movies/services/test-layers';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
+
+function personFixture(fetcher: TmdbFetch) {
+  return tmdbFixture(Person.pipe(Effect.provide(personLayer)), fetcher);
+}
 
 const person = {
   id: 7,
@@ -19,7 +27,7 @@ const person = {
 describe('native person catalog', () => {
   it('normalizes public facts, handles absent profile and constructs validated source links', async () => {
     const fetcher = vi.fn().mockResolvedValue(person);
-    expect(await createPersonService(fetcher).details({ id: 7 })).toEqual({
+    expect(await Effect.runPromise(personFixture(fetcher).details({ id: 7 }))).toEqual({
       id: 7,
       name: 'A person',
       biography: 'A biography',
@@ -38,7 +46,7 @@ describe('native person catalog', () => {
     'omits unsafe or unavailable external links %s',
     async (homepage) => {
       const fetcher = vi.fn().mockResolvedValue({ ...person, homepage, imdb_id: 'invalid' });
-      expect(await createPersonService(fetcher).details({ id: 7 })).toMatchObject({
+      expect(await Effect.runPromise(personFixture(fetcher).details({ id: 7 }))).toMatchObject({
         homepage: null,
         imdbUrl: null,
       });
@@ -49,10 +57,14 @@ describe('native person catalog', () => {
       .fn()
       .mockRejectedValueOnce(new TmdbRequestError('Missing', 404))
       .mockRejectedValueOnce(new Error('offline'));
-    await expect(createPersonService(fetcher).details({ id: 7 })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
+    await expect(
+      Effect.runPromise(personFixture(fetcher).details({ id: 7 })),
+    ).rejects.toMatchObject({
+      _tag: 'NotFound',
     });
-    await expect(createPersonService(fetcher).details({ id: 7 })).rejects.toThrow('offline');
+    await expect(Effect.runPromise(personFixture(fetcher).details({ id: 7 }))).rejects.toThrow(
+      'offline',
+    );
   });
   it('deduplicates the most relevant occurrences using the shared web ranking', async () => {
     const cast = [
@@ -62,7 +74,9 @@ describe('native person catalog', () => {
       { id: 3, title: 'Recent', popularity: 2, release_date: '2025-01-01' },
     ];
     const fetcher = vi.fn().mockResolvedValue({ cast });
-    const result = await createPersonService(fetcher).credits({ id: 7, type: 'movie' });
+    const result = await Effect.runPromise(
+      personFixture(fetcher).credits({ id: 7, type: 'movie' }),
+    );
     expect(result.map((item) => item.title)).toEqual(['Duplicate', 'Popular', 'Recent']);
     expect(result.every((item) => item.type === 'movie')).toBe(true);
   });
@@ -83,7 +97,9 @@ describe('native person catalog', () => {
         ],
       })
       .mockResolvedValueOnce({ cast: [{ id: -1 }] });
-    expect((await createPersonService(fetcher).credits({ id: 7, type: 'tv' }))[0]).toMatchObject({
+    expect(
+      (await Effect.runPromise(personFixture(fetcher).credits({ id: 7, type: 'tv' })))[0],
+    ).toMatchObject({
       type: 'tv',
       title: 'Series',
       rating: 7.5,
@@ -92,6 +108,8 @@ describe('native person catalog', () => {
       character: 'Detective',
       episodeCount: 80,
     });
-    await expect(createPersonService(fetcher).credits({ id: 7, type: 'movie' })).rejects.toThrow();
+    await expect(
+      Effect.runPromise(personFixture(fetcher).credits({ id: 7, type: 'movie' })),
+    ).rejects.toThrow();
   });
 });

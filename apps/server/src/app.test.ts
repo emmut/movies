@@ -1,9 +1,13 @@
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { OperationError } from '@movies/api/effect-errors';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
-  const home = { list: vi.fn().mockResolvedValue([]), trending: vi.fn().mockResolvedValue([]) };
+  const home = {
+    list: vi.fn().mockReturnValue(Effect.succeed([])),
+    trending: vi.fn().mockReturnValue(Effect.succeed([])),
+  };
   const catalog = {
     ...mockServices().catalog,
     extras: vi.fn(),
@@ -20,7 +24,7 @@ function setup() {
     providers: vi.fn(),
     related: vi.fn(),
   };
-  const app = createApp(mockServices({ home, catalog }), { origin: 'http://localhost:8081' });
+  const app = createTestApp(mockServices({ home, catalog }), { origin: 'http://localhost:8081' });
   const client = createTestClient(app);
   return { home, catalog, app, client };
 }
@@ -63,8 +67,11 @@ describe('homepage RPC transport', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:8081');
   });
   it('allows a LAN browser preview in development without hardcoding its IP', async () => {
-    const home = { list: vi.fn().mockResolvedValue([]), trending: vi.fn().mockResolvedValue([]) };
-    const app = createApp(mockServices({ home }));
+    const home = {
+      list: vi.fn().mockReturnValue(Effect.succeed([])),
+      trending: vi.fn().mockReturnValue(Effect.succeed([])),
+    };
+    const app = createTestApp(mockServices({ home }));
     const origin = 'http://192.168.1.78:8081';
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
@@ -79,7 +86,7 @@ describe('homepage RPC transport', () => {
     'http://10.0.2.2:8081',
     'http://172.16.0.2:8081',
   ])('allows local dev origin %s', async (origin) => {
-    const app = createApp(mockServices());
+    const app = createTestApp(mockServices());
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
       headers: { origin },
@@ -91,7 +98,7 @@ describe('homepage RPC transport', () => {
     'http://192.168.1.78.attacker.example',
     'http://172.32.0.2:8081',
   ])('rejects unrelated dev origins %s', async (origin) => {
-    const app = createApp(mockServices());
+    const app = createTestApp(mockServices());
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
       headers: { origin },
@@ -110,11 +117,13 @@ describe('homepage RPC transport', () => {
   });
   it('does not expose service errors or accept malformed service output', async () => {
     const { client, home } = setup();
-    home.list.mockRejectedValueOnce(new Error('secret upstream detail'));
+    home.list.mockReturnValueOnce(
+      Effect.fail(new OperationError({ cause: new Error('secret upstream detail') })),
+    );
     await expect(client.home.list({ category: 'popular-tv' })).rejects.toThrow(
       'Internal server error',
     );
-    home.list.mockResolvedValueOnce([{ id: -1 }]);
+    home.list.mockReturnValueOnce(Effect.succeed([{ id: -1 }]));
     await expect(client.home.list({ category: 'popular-tv' })).rejects.toThrow();
   });
 });

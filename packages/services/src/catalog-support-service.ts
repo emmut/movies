@@ -5,15 +5,17 @@ import {
   type CatalogRelatedInput,
   type CatalogTitleInput,
 } from '@movies/api/catalog-support';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { CatalogService } from '@movies/api/effect-services';
 import {
   publicWebUrl,
   tmdbCardSchema,
   tmdbImageUrl,
   toMediaCard,
 } from '@movies/services/media-card';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import { Tmdb } from './tmdb-reader';
 
 const videosSchema = z.object({
   results: z.array(z.object({ key: z.string(), site: z.string(), type: z.string() })),
@@ -47,21 +49,18 @@ function providerCard(item: z.infer<typeof providerSchema>) {
   };
 }
 
-export function createCatalogSupportService(
-  fetchTmdb: TmdbFetch,
-): Pick<CatalogService, 'trailer' | 'providers' | 'related'> {
+export const catalogSupport = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   return {
-    async trailer({ id, type }: CatalogTitleInput) {
-      const data = videosSchema.parse(await fetchTmdb<unknown>(`/${type}/${id}/videos`));
+    trailer: Effect.fn('Catalog.trailer')(function* ({ id, type }: CatalogTitleInput) {
+      const data = yield* tmdb.read(videosSchema, `/${type}/${id}/videos`);
       const key = pickYoutubeTrailer(data.results);
       return key ? { key } : null;
-    },
-    async providers(input: CatalogDetailInput) {
-      const data = providersSchema.parse(
-        await fetchTmdb<unknown>(`/${input.type}/${input.id}/watch/providers`),
-      );
+    }),
+    providers: Effect.fn('Catalog.providers')(function* (input: CatalogDetailInput) {
+      const data = yield* tmdb.read(providersSchema, `/${input.type}/${input.id}/watch/providers`);
       const selected = data.results[input.region];
-      const groups = regionProvidersSchema.parse(selected ?? {});
+      const groups = selected ?? regionProvidersSchema.parse({});
       return {
         link: watchLink(groups.link, input),
         free: groups.free.map(providerCard),
@@ -70,12 +69,17 @@ export function createCatalogSupportService(
         rent: groups.rent.map(providerCard),
         buy: groups.buy.map(providerCard),
       };
-    },
-    async related({ id, type, region, kind }: CatalogRelatedInput) {
-      const data = cardsSchema.parse(
-        await fetchTmdb<unknown>(`/${type}/${id}/${kind}`, { searchParams: { region } }),
-      );
+    }),
+    related: Effect.fn('Catalog.related')(function* ({
+      id,
+      type,
+      region,
+      kind,
+    }: CatalogRelatedInput) {
+      const data = yield* tmdb.read(cardsSchema, `/${type}/${id}/${kind}`, {
+        searchParams: { region },
+      });
       return data.results.map((item) => toMediaCard(item, type));
-    },
-  };
-}
+    }),
+  } satisfies Pick<CatalogService, 'trailer' | 'providers' | 'related'>;
+});

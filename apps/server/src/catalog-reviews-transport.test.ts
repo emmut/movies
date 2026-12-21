@@ -1,11 +1,10 @@
-import { createCatalogService } from '@movies/services/catalog-service';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { catalogFixture } from '@movies/services/test-layers';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
   const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
-  const app = createApp(mockServices({ catalog: createCatalogService(fetcher) }));
+  const app = createTestApp(mockServices({ catalog: catalogFixture(fetcher) }));
   return { app, client: createTestClient(app), fetcher };
 }
 

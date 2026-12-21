@@ -1,7 +1,9 @@
 import 'server-only';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { CatalogService } from '@movies/api/effect-services';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import { Tmdb } from './tmdb-reader';
 
 const upstreamSchema = z.object({
   results: z.array(
@@ -17,20 +19,19 @@ const upstreamSchema = z.object({
   total_results: z.number().int().nonnegative(),
 });
 
-export function createCatalogReviewsService(fetchTmdb: TmdbFetch): Pick<CatalogService, 'reviews'> {
-  async function load(type: 'movie' | 'tv', id: number, page: number) {
-    return upstreamSchema.parse(
-      await fetchTmdb<unknown>(`/${type}/${id}/reviews`, {
-        searchParams: { page: String(page) },
-      }),
-    );
+export const catalogReviews = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
+  function load(type: 'movie' | 'tv', id: number, page: number) {
+    return tmdb.read(upstreamSchema, `/${type}/${id}/reviews`, {
+      searchParams: { page: String(page) },
+    });
   }
   return {
-    async reviews({ id, type, page }) {
-      let data = await load(type, id, page);
+    reviews: Effect.fn('Catalog.reviews')(function* ({ id, type, page }) {
+      let data = yield* load(type, id, page);
       const currentPage = Math.min(page, Math.max(1, Math.min(500, data.total_pages)));
       if (currentPage !== page) {
-        data = await load(type, id, currentPage);
+        data = yield* load(type, id, currentPage);
       }
       return {
         page: currentPage,
@@ -46,6 +47,6 @@ export function createCatalogReviewsService(fetchTmdb: TmdbFetch): Pick<CatalogS
           url: 'https://www.themoviedb.org/review/' + encodeURIComponent(review.id),
         })),
       };
-    },
-  };
-}
+    }),
+  } satisfies Pick<CatalogService, 'reviews'>;
+});

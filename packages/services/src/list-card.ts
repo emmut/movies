@@ -1,17 +1,19 @@
 import 'server-only';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { OperationError } from '@movies/api/effect-errors';
+import { Effect } from 'effect';
 
 import { tmdbCardSchema, toMediaCard } from './media-card';
+import type { Tmdb } from './tmdb-reader';
 
 /** Hydrate a persisted title without trusting the upstream resource identity. */
-export async function hydrateListCard(
-  fetchTmdb: TmdbFetch,
+export const hydrateListCard = Effect.fnUntraced(function* (
+  tmdb: Tmdb['Service'],
   row: { id: string; resourceId: number },
   resourceType: 'movie' | 'tv',
 ) {
-  const raw = tmdbCardSchema.parse(await fetchTmdb('/' + resourceType + '/' + row.resourceId));
+  const raw = yield* tmdb.read(tmdbCardSchema, '/' + resourceType + '/' + row.resourceId);
   if (raw.id !== row.resourceId) {
-    throw new Error('Unexpected title identifier');
+    return yield* new OperationError({ cause: new Error('Unexpected title identifier') });
   }
   return { ...toMediaCard(raw, resourceType), listItemId: row.id };
-}
+});

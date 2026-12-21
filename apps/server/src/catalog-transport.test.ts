@@ -1,7 +1,7 @@
 import { TmdbRequestError } from '@movies/api/tmdb-fetch';
-import { createCatalogService } from '@movies/services/catalog-service';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { catalogFixture } from '@movies/services/test-layers';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
@@ -9,8 +9,8 @@ function setup() {
     .fn()
     .mockResolvedValueOnce({ id: 42, title: 'A movie' })
     .mockResolvedValueOnce({ results: [] });
-  const catalog = createCatalogService(fetchTmdb);
-  const app = createApp(mockServices({ catalog }));
+  const catalog = catalogFixture(fetchTmdb);
+  const app = createTestApp(mockServices({ catalog }));
   const client = createTestClient(app);
   return { app, client, fetchTmdb, catalog };
 }
@@ -64,7 +64,9 @@ describe('catalog RPC transport', () => {
   });
   it('does not accept malformed host output', async () => {
     const { client, catalog } = setup();
-    vi.spyOn(catalog, 'details').mockImplementationOnce(vi.fn().mockResolvedValue(null));
+    vi.spyOn(catalog, 'details').mockImplementationOnce(
+      vi.fn().mockReturnValue(Effect.succeed(null)),
+    );
     await expect(client.catalog.details({ id: 42, type: 'movie' })).rejects.toThrow(
       'Output validation failed',
     );

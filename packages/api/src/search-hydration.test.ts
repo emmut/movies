@@ -1,13 +1,15 @@
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import { fromPromise } from './effect-errors';
 import { createSearchHydrator } from './search-hydration';
 const getMovieDetails = vi.fn();
 const getTvShowDetails = vi.fn();
 const getPersonDetails = vi.fn();
 const { hydrateSearchIndexHits } = createSearchHydrator({
-  movie: getMovieDetails,
-  tv: getTvShowDetails,
-  person: getPersonDetails,
+  movie: (id) => fromPromise(() => getMovieDetails(id)),
+  tv: (id) => fromPromise(() => getTvShowDetails(id)),
+  person: (id) => fromPromise(() => getPersonDetails(id)),
 });
 beforeEach(() => vi.clearAllMocks());
 describe('hydrateSearchIndexHits', () => {
@@ -51,7 +53,7 @@ describe('hydrateSearchIndexHits', () => {
   });
 
   it('hydrates each hit into the multi-search shape, preserving rank', async () => {
-    const results = await hydrateSearchIndexHits(hits);
+    const results = await Effect.runPromise(hydrateSearchIndexHits(hits));
 
     expect(results.map((result) => [result.media_type, result.id])).toEqual([
       ['movie', 1],
@@ -76,13 +78,13 @@ describe('hydrateSearchIndexHits', () => {
   it('drops hits whose details fetch fails instead of failing the search', async () => {
     vi.mocked(getTvShowDetails).mockRejectedValue(new Error('gone'));
 
-    const results = await hydrateSearchIndexHits(hits);
+    const results = await Effect.runPromise(hydrateSearchIndexHits(hits));
 
     expect(results.map((result) => result.id)).toEqual([1, 3]);
   });
 
   it('returns nothing without hydrating when the index has no hits', async () => {
-    await expect(hydrateSearchIndexHits([])).resolves.toEqual([]);
+    await expect(Effect.runPromise(hydrateSearchIndexHits([]))).resolves.toEqual([]);
     expect(getMovieDetails).not.toHaveBeenCalled();
   });
 });

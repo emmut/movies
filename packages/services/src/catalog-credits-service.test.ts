@@ -1,4 +1,6 @@
-import { createCatalogCreditsService } from '@movies/services/catalog-credits-service';
+import { catalogCredits } from '@movies/services/catalog-credits-service';
+import { tmdbFixture } from '@movies/services/test-layers';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const person = { id: 7, name: 'A performer', credit_id: 'cast-7', profile_path: '/portrait.jpg' };
@@ -14,7 +16,9 @@ describe('catalog credits service', () => {
         ],
         crew: [],
       });
-      const result = await createCatalogCreditsService(fetcher).credits({ id: 42, type });
+      const result = await Effect.runPromise(
+        tmdbFixture(catalogCredits, fetcher).credits({ id: 42, type }),
+      );
       expect(fetcher).toHaveBeenCalledWith(`/${type}/42/credits`);
       expect(result).toEqual({
         ...(type === 'movie' ? { crew: [] } : {}),
@@ -40,8 +44,8 @@ describe('catalog credits service', () => {
       cast: [],
       crew: jobs.map((job) => ({ ...person, credit_id: job, job, profile_path: null })),
     });
-    const service = createCatalogCreditsService(fetcher);
-    const result = await service.credits({ id: 42, type: 'movie' });
+    const service = tmdbFixture(catalogCredits, fetcher);
+    const result = await Effect.runPromise(service.credits({ id: 42, type: 'movie' }));
     expect(result.crew?.map((item) => item.role)).toEqual(jobs);
     expect(result.directors.map((item) => item.role)).toEqual(['Director']);
     expect(result.writers.map((item) => item.role)).toEqual([
@@ -56,7 +60,7 @@ describe('catalog credits service', () => {
       'Story',
       'Original Story',
     ]);
-    expect(await service.credits({ id: 42, type: 'tv' })).toEqual({
+    expect(await Effect.runPromise(service.credits({ id: 42, type: 'tv' }))).toEqual({
       cast: [],
       directors: [],
       writers: [],
@@ -69,15 +73,17 @@ describe('catalog credits service', () => {
       .mockResolvedValueOnce({ cast: [], crew: [] })
       .mockResolvedValueOnce({ cast: 'invalid', crew: [] })
       .mockRejectedValueOnce(new Error('upstream failure'));
-    const service = createCatalogCreditsService(fetcher);
-    expect(await service.credits({ id: 42, type: 'movie' })).toEqual({
+    const service = tmdbFixture(catalogCredits, fetcher);
+    expect(await Effect.runPromise(service.credits({ id: 42, type: 'movie' }))).toEqual({
       crew: [],
       cast: [],
       directors: [],
       writers: [],
     });
-    await expect(service.credits({ id: 42, type: 'movie' })).rejects.toThrow();
-    await expect(service.credits({ id: 42, type: 'movie' })).rejects.toThrow('upstream failure');
+    await expect(Effect.runPromise(service.credits({ id: 42, type: 'movie' }))).rejects.toThrow();
+    await expect(Effect.runPromise(service.credits({ id: 42, type: 'movie' }))).rejects.toThrow(
+      'upstream failure',
+    );
   });
 });
 
@@ -96,7 +102,9 @@ it('uses series-wide aggregate roles and episode counts before billed fallback',
       },
     ],
   });
-  const result = await createCatalogCreditsService(fetcher).credits({ id: 42, type: 'tv' });
+  const result = await Effect.runPromise(
+    tmdbFixture(catalogCredits, fetcher).credits({ id: 42, type: 'tv' }),
+  );
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher).toHaveBeenCalledWith('/tv/42/aggregate_credits');
   expect(result.cast).toEqual([

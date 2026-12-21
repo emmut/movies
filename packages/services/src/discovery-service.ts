@@ -1,13 +1,16 @@
 import { buildDiscoverSearchParams } from '@movies/api/discover-params';
 import 'server-only';
+import { Discovery } from '@movies/api/effect-services';
+import type { DiscoveryService } from '@movies/api/effect-services';
 import { providerRecordSchema } from '@movies/api/metadata';
-import type { DiscoveryService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { isOriginCountryCode } from '@movies/config/countries';
-import { createDiscoveryFacetService } from '@movies/services/discovery-facets';
+import { discoveryFacets } from '@movies/services/discovery-facets';
 import { tmdbCardSchema, toMediaCard } from '@movies/services/media-card';
 import { readWatchProviders, toProviderChoices } from '@movies/services/watch-provider-options';
+import { Effect, Layer } from 'effect';
 import { z } from 'zod';
+
+import { Tmdb, decode } from './tmdb-reader';
 
 const pageSchema = z.object({
   results: z.array(tmdbCardSchema),
@@ -21,18 +24,25 @@ const countrySchema = z.array(
   z.object({ iso_3166_1: z.string().regex(/^[A-Z]{2}$/), english_name: z.string() }),
 );
 
-export function createDiscoveryService(fetchTmdb: TmdbFetch): DiscoveryService {
-  return {
-    async genres({ type }) {
-      return genreSchema.parse(await fetchTmdb('/genre/' + type + '/list')).genres;
-    },
-    async providerCatalog({ type, region }) {
-      return z.array(providerRecordSchema).parse(await readWatchProviders(fetchTmdb, type, region));
-    },
-    facets: createDiscoveryFacetService(fetchTmdb),
-    async list(input) {
-      const data = pageSchema.parse(
-        await fetchTmdb('/discover/' + input.type, {
+export const discoveryLayer = Layer.effect(
+  Discovery,
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb;
+    const readGenres = Effect.fnUntraced(function* ({ type }: { type: 'movie' | 'tv' }) {
+      const data = yield* tmdb.read(genreSchema, '/genre/' + type + '/list');
+      return data.genres;
+    });
+    return {
+      genres: readGenres,
+      providerCatalog: Effect.fn('Discovery.providerCatalog')(function* ({ type, region }) {
+        return yield* decode(
+          z.array(providerRecordSchema),
+          yield* readWatchProviders(tmdb, type, region),
+        );
+      }),
+      facets: yield* discoveryFacets,
+      list: Effect.fn('Discovery.list')(function* (input) {
+        const data = yield* tmdb.read(pageSchema, '/discover/' + input.type, {
           searchParams: buildDiscoverSearchParams({
             genreIds: input.genreIds,
             keywordIds: input.keywordIds,
@@ -45,31 +55,33 @@ export function createDiscoveryService(fetchTmdb: TmdbFetch): DiscoveryService {
             withRuntimeLte: input.runtime,
             withOriginCountry: input.originCountries.join('|') || undefined,
           }),
-        }),
-      );
-      return {
-        items: data.results.map((item) => toMediaCard(item, input.type)),
-        totalPages: Math.min(500, data.total_pages),
-        totalResults: data.total_results,
-      };
-    },
-    async options({ type, region }) {
-      const [genreData, providerData, countryData] = await Promise.all([
-        fetchTmdb('/genre/' + type + '/list'),
-        readWatchProviders(fetchTmdb, type, region),
-        fetchTmdb('/configuration/countries'),
-      ]);
-      return {
-        genres: genreSchema.parse(genreData).genres,
-        providers: toProviderChoices(
-          providerData.sort((a, b) => a.display_priority - b.display_priority),
-        ),
-        countries: countrySchema
-          .parse(countryData)
-          .filter((country) => isOriginCountryCode(country.iso_3166_1))
-          .map((country) => ({ code: country.iso_3166_1, name: country.english_name }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-      };
-    },
-  };
-}
+        });
+        return {
+          items: data.results.map((item) => toMediaCard(item, input.type)),
+          totalPages: Math.min(500, data.total_pages),
+          totalResults: data.total_results,
+        };
+      }),
+      options: Effect.fn('Discovery.options')(function* ({ type, region }) {
+        const [genres, providerData, countries] = yield* Effect.all(
+          [
+            readGenres({ type }),
+            readWatchProviders(tmdb, type, region),
+            tmdb.read(countrySchema, '/configuration/countries'),
+          ],
+          { concurrency: 'unbounded' },
+        );
+        return {
+          genres,
+          providers: toProviderChoices(
+            providerData.sort((a, b) => a.display_priority - b.display_priority),
+          ),
+          countries: countries
+            .filter((country) => isOriginCountryCode(country.iso_3166_1))
+            .map((country) => ({ code: country.iso_3166_1, name: country.english_name }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        };
+      }),
+    } satisfies DiscoveryService;
+  }),
+);

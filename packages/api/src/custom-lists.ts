@@ -1,7 +1,9 @@
 import { ITEMS_PER_PAGE, LISTS_PER_PAGE } from '@movies/config/constants';
 import { DEFAULT_REGION } from '@movies/config/regions';
+import type { Effect } from 'effect';
 import { z } from 'zod';
 
+import type { ApiFailure } from './effect-errors';
 import { mediaCardSchema } from './home';
 import {
   postgresIntegerIdSchema,
@@ -88,7 +90,7 @@ export type CustomListService = {
   [K in keyof typeof customListContracts]: (
     userId: string,
     input: z.output<(typeof customListContracts)[K]['input']>,
-  ) => Promise<z.output<(typeof customListContracts)[K]['output']>>;
+  ) => Effect.Effect<z.output<(typeof customListContracts)[K]['output']>, ApiFailure>;
 };
 export type CustomListSummary = z.infer<typeof customListSummarySchema>;
 export type CustomListEntry = z.infer<typeof customListEntrySchema>;

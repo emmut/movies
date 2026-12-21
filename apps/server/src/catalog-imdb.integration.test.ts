@@ -1,20 +1,32 @@
-import { createImdbRatingStore } from '@movies/db/imdb-ratings';
-import { createCatalogService } from '@movies/services/catalog-service';
+import { Database } from '@movies/services/database';
+import { NetworkCatalog } from '@movies/services/discovery-facets';
+import { productServices } from '@movies/services/product-services';
+import { Tmdb } from '@movies/services/tmdb-reader';
+import { Wikidata } from '@movies/services/watch-links-service';
 import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestClient } from '@server/test-services';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Layer, ManagedRuntime } from 'effect';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 describe.skipIf(!process.env.IMDB_TEST_DATABASE_URL)('PostgreSQL-backed IMDb RPC', () => {
   const client = new Client({ connectionString: process.env.IMDB_TEST_DATABASE_URL });
-  const store = createImdbRatingStore(drizzle(client));
   // Identity mapping is deterministic; Hono, oRPC, Drizzle and PostgreSQL are real.
   const fetcher = vi.fn().mockImplementation(async (path: string) => ({
     imdb_id: path.startsWith('/movie/') ? 'tt0816692' : 'tt0944947',
   }));
-  const catalog = createCatalogService(fetcher, { readRating: store.read });
-  const rpc = createTestClient(createApp(mockServices({ catalog })));
+  const runtime = ManagedRuntime.make(
+    productServices.pipe(
+      Layer.provide([
+        Layer.succeed(Database, { db: drizzle(client) }),
+        Tmdb.layer(fetcher),
+        NetworkCatalog.layer(async () => []),
+        Wikidata.layer(async () => ({})),
+      ]),
+    ),
+  );
+  const rpc = createTestClient(createApp(runtime));
 
   beforeAll(async () => {
     await client.connect();
@@ -26,6 +38,7 @@ describe.skipIf(!process.env.IMDB_TEST_DATABASE_URL)('PostgreSQL-backed IMDb RPC
     );
   });
   afterAll(async () => {
+    await runtime.dispose();
     await client.end();
   });
 

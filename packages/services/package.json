@@ -10,8 +10,8 @@
     "@movies/api": "workspace:*",
     "@movies/config": "workspace:*",
     "@movies/db": "workspace:*",
-    "@orpc/server": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   }

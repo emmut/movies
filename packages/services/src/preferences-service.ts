@@ -1,43 +1,57 @@
 import 'server-only';
-import type { PreferencesService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { fromPromise } from '@movies/api/effect-errors';
+import { Preferences } from '@movies/api/effect-services';
+import type { PreferencesService } from '@movies/api/effect-services';
 import { createUserPreferenceStore } from '@movies/db/user-preferences';
-import { requireDatabase, type Database } from '@movies/services/database';
+import { requireDatabase, Database } from '@movies/services/database';
 import { readWatchProviders, toProviderChoices } from '@movies/services/watch-provider-options';
+import { Effect, Layer } from 'effect';
+
+import { Tmdb } from './tmdb-reader';
 
 const missingDatabase = requireDatabase('Account preferences');
 
 /** Session-scoped preferences backed by the same account rows web reads. */
-export function createPreferencesService(
-  database: Database | undefined,
-  fetchTmdb: TmdbFetch,
-): PreferencesService {
-  async function providerOptions(input: Parameters<PreferencesService['providerOptions']>[0]) {
-    return toProviderChoices(await readWatchProviders(fetchTmdb, 'movie', input.region));
-  }
-  if (!database) {
+export const preferencesLayer = Layer.effect(
+  Preferences,
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb;
+    const { db: database } = yield* Database;
+    function providerOptions(input: Parameters<PreferencesService['providerOptions']>[0]) {
+      return readWatchProviders(tmdb, 'movie', input.region).pipe(Effect.map(toProviderChoices));
+    }
+    if (!database) {
+      return {
+        region: missingDatabase,
+        setRegion: missingDatabase,
+        providers: missingDatabase,
+        setProviders: missingDatabase,
+        providerOptions,
+      } satisfies PreferencesService;
+    }
+    const store = createUserPreferenceStore(database);
     return {
-      region: missingDatabase,
-      setRegion: missingDatabase,
-      providers: missingDatabase,
-      setProviders: missingDatabase,
       providerOptions,
-    };
-  }
-  const store = createUserPreferenceStore(database);
-  return {
-    providerOptions,
-    async providers(userId) {
-      return { providerIds: await store.readProviders(userId) };
-    },
-    async setProviders(userId, input) {
-      return { providerIds: await store.writeProviders(userId, input.providerIds) };
-    },
-    async region(userId) {
-      return { region: await store.readRegion(userId) };
-    },
-    async setRegion(userId, input) {
-      return { region: await store.writeRegion(userId, input.region) };
-    },
-  };
-}
+      providers(userId) {
+        return fromPromise(() => store.readProviders(userId)).pipe(
+          Effect.map((providerIds) => ({ providerIds })),
+        );
+      },
+      setProviders(userId, input) {
+        return fromPromise(() => store.writeProviders(userId, input.providerIds)).pipe(
+          Effect.map((providerIds) => ({ providerIds })),
+        );
+      },
+      region(userId) {
+        return fromPromise(() => store.readRegion(userId)).pipe(
+          Effect.map((region) => ({ region })),
+        );
+      },
+      setRegion(userId, input) {
+        return fromPromise(() => store.writeRegion(userId, input.region)).pipe(
+          Effect.map((region) => ({ region })),
+        );
+      },
+    } satisfies PreferencesService;
+  }),
+);

@@ -1,108 +1,130 @@
-import { selectWatchProviders } from '@movies/api/preferences';
+import { fromPromise, NotFound } from '@movies/api/effect-errors';
 import 'server-only';
-import type { SystemListService } from '@movies/api/router';
+import { Preferences, SystemLists } from '@movies/api/effect-services';
+import type { SystemListService } from '@movies/api/effect-services';
+import { selectWatchProviders } from '@movies/api/preferences';
 import { fulfilledValues } from '@movies/api/settled';
-import { parseWatchProviderFilter, type SystemListToggleInput } from '@movies/api/system-lists';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { parseWatchProviderFilter } from '@movies/api/system-lists';
 import { ITEMS_PER_PAGE } from '@movies/config/constants';
 import { createListItemOrderingStore, ListItemNotFoundError } from '@movies/db/list-item-order';
 import { createSystemListStore } from '@movies/db/system-lists';
 import { ensureTitleAvailability } from '@movies/db/title-availability';
 import { syncTitle } from '@movies/db/title-sync';
-import { createUserPreferenceStore } from '@movies/db/user-preferences';
-import { requireDatabase, type Database } from '@movies/services/database';
+import { requireDatabase, Database } from '@movies/services/database';
 import { hydrateListCard } from '@movies/services/list-card';
-import { createTitleSource } from '@movies/services/title-source';
+import { TmdbTitleSource } from '@movies/services/title-source';
 import { readWatchProviders, toProviderChoices } from '@movies/services/watch-provider-options';
-import { ORPCError } from '@orpc/server';
+import { Effect, Layer } from 'effect';
+
+import { Tmdb } from './tmdb-reader';
 
 const unavailable = requireDatabase('System lists');
 
 /** Same account rows, ordering locks and title cache as web; no Next action imports. */
-export function createSystemListService(
-  database: Database | undefined,
-  fetchTmdb: TmdbFetch,
-  reportSyncError: (error: unknown, input: SystemListToggleInput) => void,
-): SystemListService {
-  if (!database) {
-    return {
-      options: unavailable,
-      page: unavailable,
-      memberships: unavailable,
-      toggle: unavailable,
-      move: unavailable,
-    };
-  }
-  const store = createSystemListStore(database);
-  const order = createListItemOrderingStore(database);
-  const source = createTitleSource(fetchTmdb);
-  const preferences = createUserPreferenceStore(database);
-
-  return {
-    async options(userId, input) {
-      const [records, saved] = await Promise.all([
-        readWatchProviders(fetchTmdb, 'movie', input.region),
-        preferences.readProviders(userId),
-      ]);
-      return toProviderChoices(selectWatchProviders(records, saved));
-    },
-    async page(userId, input) {
-      const filter = parseWatchProviderFilter(input.providerIds, input.region);
-      const [rows, movie, tv] = await Promise.all([
-        store.pageRows(userId, input.listType, input.resourceType, input.page, filter, (scope) =>
-          ensureTitleAvailability(database, source, scope),
-        ),
-        store.countItems(userId, input.listType, 'movie'),
-        store.countItems(userId, input.listType, 'tv'),
-      ]);
-      const items = await fulfilledValues(rows.items, (row) =>
-        hydrateListCard(fetchTmdb, row, input.resourceType),
-      );
+export const systemListsLayer = Layer.effect(
+  SystemLists,
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb;
+    const { db: database } = yield* Database;
+    if (!database) {
       return {
-        ...rows,
-        itemsPerPage: ITEMS_PER_PAGE,
-        items,
-        counts: { movie, tv },
-        unavailableItems: rows.items.length - items.length,
-      };
-    },
-    async memberships(userId, input) {
-      const [inWatchlist, watched] = await Promise.all([
-        store.membership(userId, 'watchlist', input.resourceId, input.resourceType),
-        store.membership(userId, 'watched', input.resourceId, input.resourceType),
-      ]);
-      return { inWatchlist, watched };
-    },
-    async toggle(userId, input) {
-      const action = await store.toggleSystemListRow(
-        userId,
-        input.listType,
-        input.resourceId,
-        input.resourceType,
-      );
-      if (action === 'added') {
-        try {
-          await syncTitle(database, source, {
-            mediaType: input.resourceType,
-            tmdbId: input.resourceId,
-          });
-        } catch (error) {
+        options: unavailable,
+        page: unavailable,
+        memberships: unavailable,
+        toggle: unavailable,
+        move: unavailable,
+      } satisfies SystemListService;
+    }
+    const store = createSystemListStore(database);
+    const order = createListItemOrderingStore(database);
+    const source = yield* TmdbTitleSource;
+    const preferences = yield* Preferences;
+
+    return {
+      options: Effect.fn('SystemLists.options')(function* (userId, input) {
+        const [records, { providerIds }] = yield* Effect.all(
+          [readWatchProviders(tmdb, 'movie', input.region), preferences.providers(userId)],
+          { concurrency: 'unbounded' },
+        );
+        return toProviderChoices(selectWatchProviders(records, providerIds));
+      }),
+      page: Effect.fn('SystemLists.page')(function* (userId, input) {
+        const filter = parseWatchProviderFilter(input.providerIds, input.region);
+        const [rows, movie, tv] = yield* Effect.all(
+          [
+            fromPromise(() =>
+              store.pageRows(
+                userId,
+                input.listType,
+                input.resourceType,
+                input.page,
+                filter,
+                (scope) => ensureTitleAvailability(database, source, scope),
+              ),
+            ),
+            fromPromise(() => store.countItems(userId, input.listType, 'movie')),
+            fromPromise(() => store.countItems(userId, input.listType, 'tv')),
+          ],
+          { concurrency: 'unbounded' },
+        );
+        const items = yield* fulfilledValues(rows.items, (row) =>
+          hydrateListCard(tmdb, row, input.resourceType),
+        );
+        return {
+          ...rows,
+          itemsPerPage: ITEMS_PER_PAGE,
+          items,
+          counts: { movie, tv },
+          unavailableItems: rows.items.length - items.length,
+        };
+      }),
+      memberships: Effect.fn('SystemLists.memberships')(function* (userId, input) {
+        const [inWatchlist, watched] = yield* Effect.all(
+          [
+            fromPromise(() =>
+              store.membership(userId, 'watchlist', input.resourceId, input.resourceType),
+            ),
+            fromPromise(() =>
+              store.membership(userId, 'watched', input.resourceId, input.resourceType),
+            ),
+          ],
+          { concurrency: 'unbounded' },
+        );
+        return { inWatchlist, watched };
+      }),
+      toggle: Effect.fn('SystemLists.toggle')(function* (userId, input) {
+        const action = yield* fromPromise(() =>
+          store.toggleSystemListRow(userId, input.listType, input.resourceId, input.resourceType),
+        );
+        if (action === 'added') {
           // The list write succeeded; provider reads retry unknown availability and cron repairs it.
-          reportSyncError(error, input);
+          yield* fromPromise(() =>
+            syncTitle(database, source, {
+              mediaType: input.resourceType,
+              tmdbId: input.resourceId,
+            }),
+          ).pipe(
+            Effect.catch(({ cause }) =>
+              Effect.logError('Title write-through failed').pipe(
+                Effect.annotateLogs({
+                  err: cause,
+                  resourceType: input.resourceType,
+                  resourceId: input.resourceId,
+                }),
+              ),
+            ),
+          );
         }
-      }
-      return { action };
-    },
-    async move(userId, input) {
-      try {
-        await order.move(userId, input);
-      } catch (error) {
-        if (error instanceof ListItemNotFoundError) {
-          throw new ORPCError('NOT_FOUND');
-        }
-        throw error;
-      }
-      return { success: true };
-    },
-  };
-}
+        return { action };
+      }),
+      move(userId, input) {
+        return fromPromise(() => order.move(userId, input)).pipe(
+          Effect.mapError((error) =>
+            error.cause instanceof ListItemNotFoundError ? new NotFound() : error,
+          ),
+          Effect.as({ success: true }),
+        );
+      },
+    } satisfies SystemListService;
+  }),
+);

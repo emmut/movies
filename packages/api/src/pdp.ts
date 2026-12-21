@@ -1,7 +1,9 @@
+import type { Effect } from 'effect';
 import { z } from 'zod';
 
 import { catalogDetailInput } from './catalog';
 import { youtubeKeySchema } from './catalog-support';
+import type { ApiFailure } from './effect-errors';
 import { mediaCardSchema } from './home';
 
 export const pdpId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -86,8 +88,8 @@ export type KeywordPage = z.infer<typeof keywordPageSchema>;
 export type SeasonInput = z.infer<typeof seasonInput>;
 export type KeywordInput = z.infer<typeof keywordInput>;
 export type PdpService = {
-  extras(input: z.infer<typeof catalogDetailInput>): Promise<PdpExtras>;
-  season(input: SeasonInput): Promise<SeasonPage>;
-  collection(input: z.infer<typeof pdpEntityInput>): Promise<CollectionPage>;
-  keyword(input: KeywordInput): Promise<KeywordPage>;
+  extras(input: z.infer<typeof catalogDetailInput>): Effect.Effect<PdpExtras, ApiFailure>;
+  season(input: SeasonInput): Effect.Effect<SeasonPage, ApiFailure>;
+  collection(input: z.infer<typeof pdpEntityInput>): Effect.Effect<CollectionPage, ApiFailure>;
+  keyword(input: KeywordInput): Effect.Effect<KeywordPage, ApiFailure>;
 };

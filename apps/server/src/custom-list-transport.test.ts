@@ -1,9 +1,9 @@
 import { customListContracts } from '@movies/api/custom-lists';
+import { Conflict, NotFound } from '@movies/api/effect-errors';
 import type { SessionUser } from '@movies/api/session';
-import { ORPCError } from '@orpc/server';
-import { createApp } from '@server/app';
 import { mockAuth } from '@server/test-auth';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -17,7 +17,7 @@ const user: SessionUser = {
 function setup(signedIn = true) {
   const services = mockServices();
   const auth = mockAuth(signedIn ? user : null);
-  const app = createApp(services, { auth });
+  const app = createTestApp(services, { auth });
   return { app, client: createTestClient(app), service: services.customLists };
 }
 const validInputs = {
@@ -45,7 +45,7 @@ describe('authenticated custom list transport', () => {
   });
   it('derives ownership from the session and normalizes create values', async () => {
     const { app, service } = setup();
-    vi.mocked(service.create).mockResolvedValue({ success: true, listId: id });
+    vi.mocked(service.create).mockReturnValue(Effect.succeed({ success: true, listId: id }));
     const response = await app.request('/rpc/customLists/create', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -80,7 +80,7 @@ describe('authenticated custom list transport', () => {
   });
   it('defaults pagination and preserves private domain failures', async () => {
     const { client, service } = setup();
-    vi.mocked(service.details).mockRejectedValue(new ORPCError('NOT_FOUND'));
+    vi.mocked(service.details).mockReturnValue(Effect.fail(new NotFound()));
     await expect(client.customLists.details({ listId: id })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
@@ -90,7 +90,7 @@ describe('authenticated custom list transport', () => {
       providerIds: [],
       region: 'SE',
     });
-    vi.mocked(service.add).mockRejectedValue(new ORPCError('CONFLICT'));
+    vi.mocked(service.add).mockReturnValue(Effect.fail(new Conflict()));
     await expect(
       client.customLists.add({ listId: id, resourceId: 1, resourceType: 'movie' }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });

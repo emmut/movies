@@ -18,6 +18,7 @@
     "@movies/services": "workspace:*",
     "@orpc/server": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "hono": "^4.13.18",
     "pg": "catalog:",
     "pino": "^10.4.0",
