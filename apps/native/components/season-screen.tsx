@@ -117,10 +117,11 @@ export function SeasonScreen() {
   const params = useLocalSearchParams<{ id?: string; type?: string; season?: string }>();
   const id = parseCatalogId(params.id);
   const season = seasonNumberParam.safeParse(params.season);
+  const isTvTitle = id && params.type === 'tv';
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
-      {id && params.type === 'tv' && season.success ? (
+      {isTvTitle && season.success ? (
         <SeasonQuery id={id} season={season.data} />
       ) : (
         <Text className="p-5 text-foreground">Season not found.</Text>

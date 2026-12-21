@@ -34,18 +34,22 @@ function resolveCorsOrigin() {
   return undefined;
 }
 
-const webUrl = ENV.WEB_URL;
-const onMutation =
-  webUrl && ENV.AUTH_PROXY_SECRET
-    ? createCacheInvalidator(webUrl, ENV.AUTH_PROXY_SECRET, {
-        onError(error, event) {
-          logger.error(
-            { err: error, event },
-            'Could not invalidate web caches after a committed mutation',
-          );
-        },
-      })
-    : undefined;
+function configureCacheInvalidation() {
+  const { WEB_URL, AUTH_PROXY_SECRET } = ENV;
+  if (!WEB_URL || !AUTH_PROXY_SECRET) {
+    return undefined;
+  }
+  return createCacheInvalidator(WEB_URL, AUTH_PROXY_SECRET, {
+    onError(error, event) {
+      logger.error(
+        { err: error, event },
+        'Could not invalidate web caches after a committed mutation',
+      );
+    },
+  });
+}
+
+const onMutation = configureCacheInvalidation();
 const app = createApp(
   createServices(fetchTmdb, database, {
     readWikidataClaims: cachePublicRead(readWikidataClaims, WIKIDATA_CACHE_MS),

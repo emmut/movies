@@ -44,7 +44,7 @@ export default defineConfig({
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
       'no-nested-ternary': 'warn',
-      'readability/no-dense-logical-expression': 'warn',
+      'readability/no-dense-conditional-expression': 'warn',
       'better-tailwindcss/no-conflicting-classes': [
         'error',
         { entryPoint: './apps/web/src/app/globals.css' },
