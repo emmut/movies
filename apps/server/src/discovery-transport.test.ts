@@ -1,13 +1,14 @@
 import { createApp } from '@server/app';
 import { createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
   const discovery = {
     ...mockServices().discovery,
-    list: vi.fn().mockResolvedValue({ items: [], totalPages: 0, totalResults: 0 }),
-    options: vi.fn().mockResolvedValue({ genres: [], providers: [], countries: [] }),
-    facets: vi.fn().mockResolvedValue([{ id: 49, name: 'HBO' }]),
+    list: vi.fn().mockReturnValue(Effect.succeed({ items: [], totalPages: 0, totalResults: 0 })),
+    options: vi.fn().mockReturnValue(Effect.succeed({ genres: [], providers: [], countries: [] })),
+    facets: vi.fn().mockReturnValue(Effect.succeed([{ id: 49, name: 'HBO' }])),
   };
   const app = createApp(mockServices({ discovery }));
   const client = createTestClient(app);
@@ -61,7 +62,9 @@ describe('discovery RPC transport', () => {
   });
   it('rejects invalid downstream data instead of emitting broken navigation cards', async () => {
     const { client, discovery } = setup();
-    discovery.list.mockResolvedValueOnce({ items: [{ id: -1 }], totalPages: 1, totalResults: 1 });
+    discovery.list.mockReturnValueOnce(
+      Effect.succeed({ items: [{ id: -1 }], totalPages: 1, totalResults: 1 }),
+    );
     await expect(client.discovery.list({})).rejects.toMatchObject({
       code: 'INTERNAL_SERVER_ERROR',
     });

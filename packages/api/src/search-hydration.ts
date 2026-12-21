@@ -1,3 +1,6 @@
+import { Effect } from 'effect';
+
+import type { OperationError } from './effect-errors';
 import type { SearchIndexHit } from './search-index-model';
 import { fulfilledValues } from './settled';
 import type { MovieDetails, MultiSearchResult } from './tmdb-types/movie';
@@ -11,9 +14,9 @@ type TvSearchDetails = Omit<
 >;
 
 export type SearchDetailSources = {
-  movie(id: number): Promise<MovieSearchDetails>;
-  tv(id: number): Promise<TvSearchDetails>;
-  person(id: number): Promise<PersonDetails>;
+  movie(id: number): Effect.Effect<MovieSearchDetails, OperationError>;
+  tv(id: number): Effect.Effect<TvSearchDetails, OperationError>;
+  person(id: number): Effect.Effect<PersonDetails, OperationError>;
 };
 export function createSearchHydrator(sources: SearchDetailSources) {
   const { movie: getMovieDetails, tv: getTvShowDetails, person: getPersonDetails } = sources;
@@ -72,14 +75,14 @@ export function createSearchHydrator(sources: SearchDetailSources) {
    * Turns an index hit into the shape TMDB's search endpoints return, using the
    * cached details fetchers — the index stores no metadata of its own.
    */
-  async function hydrateHit(hit: SearchIndexHit): Promise<MultiSearchResult> {
+  function hydrateHit(hit: SearchIndexHit): Effect.Effect<MultiSearchResult, OperationError> {
     if (hit.mediaType === 'movie') {
-      return movieResult(await getMovieDetails(hit.tmdbId));
+      return getMovieDetails(hit.tmdbId).pipe(Effect.map(movieResult));
     }
     if (hit.mediaType === 'tv') {
-      return tvResult(await getTvShowDetails(hit.tmdbId));
+      return getTvShowDetails(hit.tmdbId).pipe(Effect.map(tvResult));
     }
-    return personResult(await getPersonDetails(hit.tmdbId));
+    return getPersonDetails(hit.tmdbId).pipe(Effect.map(personResult));
   }
 
   /**
@@ -87,8 +90,8 @@ export function createSearchHydrator(sources: SearchDetailSources) {
    * separate from retrieval lets hybrid search reuse TMDB results it already
    * has and pay details-call latency only for local candidates TMDB missed.
    */
-  async function hydrateSearchIndexHits(hits: SearchIndexHit[]): Promise<MultiSearchResult[]> {
-    return await fulfilledValues(hits, hydrateHit);
+  function hydrateSearchIndexHits(hits: SearchIndexHit[]) {
+    return fulfilledValues(hits, hydrateHit);
   }
 
   return { hydrateSearchIndexHits };

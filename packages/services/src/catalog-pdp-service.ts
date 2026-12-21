@@ -1,4 +1,5 @@
 import 'server-only';
+import { OperationError } from '@movies/api/effect-errors';
 import {
   productionCompanySchema,
   seasonSummarySchema,
@@ -15,7 +16,10 @@ import {
 } from '@movies/api/pdp-extra-content';
 import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { tmdbCardSchema, toMediaCard } from '@movies/services/media-card';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import { createTmdbReader } from './tmdb-reader';
 
 const id = z.number().int().positive();
 const extrasSchema = z.object({
@@ -85,19 +89,20 @@ const keywordTitlesSchema = z.object({
 const MAX_TMDB_PAGES = 500;
 
 export function createCatalogPdpService(fetchTmdb: TmdbFetch): PdpService {
+  const tmdb = createTmdbReader(fetchTmdb);
   return {
-    async extras({ id, type, region }) {
-      const item = extrasSchema.parse(
-        await fetchTmdb(`/${type}/${id}`, {
-          searchParams: {
-            append_to_response:
-              type === 'movie' ? 'images,keywords,videos,release_dates' : 'images,keywords,videos',
-            include_image_language: 'en,null',
-          },
-        }),
-      );
+    extras: Effect.fn('Catalog.extras')(function* ({ id, type, region }) {
+      const item = yield* tmdb.read(extrasSchema, `/${type}/${id}`, {
+        searchParams: {
+          append_to_response:
+            type === 'movie' ? 'images,keywords,videos,release_dates' : 'images,keywords,videos',
+          include_image_language: 'en,null',
+        },
+      });
       if (item.id !== id) {
-        throw new Error('Upstream title identifier mismatch');
+        return yield* new OperationError({
+          cause: new Error('Upstream title identifier mismatch'),
+        });
       }
       return {
         companies: item.production_companies,
@@ -111,32 +116,35 @@ export function createCatalogPdpService(fetchTmdb: TmdbFetch): PdpService {
         next: item.next_episode_to_air ?? null,
         latest: item.last_episode_to_air ?? null,
       };
+    }),
+    season({ id, season }) {
+      return tmdb.read(seasonPageSchema, `/tv/${id}/season/${season}`);
     },
-    async season({ id, season }) {
-      return seasonPageSchema.parse(await fetchTmdb(`/tv/${id}/season/${season}`));
+    collection({ id }) {
+      return tmdb.read(collectionPageSchema, `/collection/${id}`);
     },
-    async collection({ id }) {
-      return collectionPageSchema.parse(await fetchTmdb(`/collection/${id}`));
-    },
-    async keyword({ id, type, page, region }) {
-      const [keyword, data] = await Promise.all([
-        fetchTmdb(`/keyword/${id}`).then((value) => keywordSchema.parse(value)),
-        fetchTmdb(`/discover/${type}`, {
-          searchParams: {
-            with_keywords: id,
-            page,
-            region,
-            include_adult: 'false',
-            sort_by: 'popularity.desc',
-          },
-        }).then((value) => keywordTitlesSchema.parse(value)),
-      ]);
+    keyword: Effect.fn('Catalog.keyword')(function* ({ id, type, page, region }) {
+      const [keyword, data] = yield* Effect.all(
+        [
+          tmdb.read(keywordSchema, `/keyword/${id}`),
+          tmdb.read(keywordTitlesSchema, `/discover/${type}`, {
+            searchParams: {
+              with_keywords: id,
+              page,
+              region,
+              include_adult: 'false',
+              sort_by: 'popularity.desc',
+            },
+          }),
+        ],
+        { concurrency: 'unbounded' },
+      );
       return {
         name: keyword.name,
         items: data.results.map((item) => toMediaCard(item, type)),
         page,
         totalPages: Math.min(data.total_pages, MAX_TMDB_PAGES),
       };
-    },
+    }),
   };
 }

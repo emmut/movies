@@ -1,4 +1,5 @@
 import { createWatchLinksService } from '@movies/services/watch-links-service';
+import { Effect } from 'effect';
 import { expect, it, vi } from 'vite-plus/test';
 
 it('maps validated provider identifiers and supplies a bounded optional lookup', async () => {
@@ -26,7 +27,9 @@ it('maps validated provider identifiers and supplies a bounded optional lookup',
     ),
   );
   expect(
-    await createWatchLinksService(tmdb, fetcher).watchLinks({ id: 42, type: 'movie' }),
+    await Effect.runPromise(
+      createWatchLinksService(tmdb, fetcher).watchLinks({ id: 42, type: 'movie' }),
+    ),
   ).toEqual([
     {
       providerId: 8,
@@ -44,8 +47,11 @@ it.each([null, 'invalid', 'https://example.com'])(
   async (wikidata_id) => {
     const fetcher = vi.fn();
     expect(
-      await createWatchLinksService(vi.fn().mockResolvedValue({ wikidata_id }), fetcher).watchLinks(
-        { id: 42, type: 'movie' },
+      await Effect.runPromise(
+        createWatchLinksService(vi.fn().mockResolvedValue({ wikidata_id }), fetcher).watchLinks({
+          id: 42,
+          type: 'movie',
+        }),
       ),
     ).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
@@ -55,9 +61,11 @@ it.each([null, 'invalid', 'https://example.com'])(
 it('keeps provider fallback available when the optional lookup fails', async () => {
   const fetcher = vi.fn().mockRejectedValue(new Error('offline'));
   expect(
-    await createWatchLinksService(
-      vi.fn().mockResolvedValue({ wikidata_id: 'Q42' }),
-      fetcher,
-    ).watchLinks({ id: 42, type: 'tv' }),
+    await Effect.runPromise(
+      createWatchLinksService(
+        vi.fn().mockResolvedValue({ wikidata_id: 'Q42' }),
+        fetcher,
+      ).watchLinks({ id: 42, type: 'tv' }),
+    ),
   ).toEqual([]);
 });

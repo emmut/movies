@@ -1,17 +1,18 @@
 import { personCreditFields, sortPersonTitles } from '@movies/api/person-filmography';
 import 'server-only';
 import type { PersonService } from '@movies/api/router';
-import { TmdbRequestError, type TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { publicWebUrl, toMediaCard, tmdbImageUrl } from '@movies/services/media-card';
 import {
   personDetailsSchema,
   searchedMovieSchema,
   searchedTvSchema,
 } from '@movies/services/tmdb-search-model';
-import { ORPCError } from '@orpc/server';
+import { Effect } from 'effect';
 import { z } from 'zod';
 
 import { createPersonMetadataService } from './person-metadata-service';
+import { createTmdbReader, mapTmdbNotFound } from './tmdb-reader';
 
 const IMDB_PERSON_ID = /^nm\d+$/;
 
@@ -23,34 +24,29 @@ function imdbPersonUrl(imdbId: string | null | undefined) {
 }
 
 export function createPersonService(fetchTmdb: TmdbFetch): PersonService {
+  const tmdb = createTmdbReader(fetchTmdb);
   return {
     ...createPersonMetadataService(fetchTmdb),
-    async details({ id }) {
-      try {
-        const person = personDetailsSchema.parse(await fetchTmdb('/person/' + id));
-        return {
-          id: person.id,
-          name: person.name,
-          biography: person.biography,
-          profileUrl: tmdbImageUrl(person.profile_path, 'w500'),
-          birthday: person.birthday,
-          deathday: person.deathday,
-          birthplace: person.place_of_birth,
-          department: person.known_for_department,
-          aliases: person.also_known_as,
-          popularity: person.popularity,
-          homepage: publicWebUrl(person.homepage),
-          imdbUrl: imdbPersonUrl(person.imdb_id),
-        };
-      } catch (error) {
-        if (error instanceof TmdbRequestError && error.status === 404) {
-          throw new ORPCError('NOT_FOUND');
-        }
-        throw error;
-      }
-    },
-    async credits({ id, type }) {
-      const response = await fetchTmdb('/person/' + id + '/' + type + '_credits');
+    details: Effect.fn('Person.details')(function* ({ id }) {
+      const person = yield* tmdb
+        .read(personDetailsSchema, '/person/' + id)
+        .pipe(Effect.mapError(mapTmdbNotFound));
+      return {
+        id: person.id,
+        name: person.name,
+        biography: person.biography,
+        profileUrl: tmdbImageUrl(person.profile_path, 'w500'),
+        birthday: person.birthday,
+        deathday: person.deathday,
+        birthplace: person.place_of_birth,
+        department: person.known_for_department,
+        aliases: person.also_known_as,
+        popularity: person.popularity,
+        homepage: publicWebUrl(person.homepage),
+        imdbUrl: imdbPersonUrl(person.imdb_id),
+      };
+    }),
+    credits: Effect.fn('Person.credits')(function* ({ id, type }) {
       // Credit entries carry no media_type; validate against the requested endpoint.
       const fields = {
         character: z.string().optional(),
@@ -59,7 +55,10 @@ export function createPersonService(fetchTmdb: TmdbFetch): PersonService {
       };
       const schema =
         type === 'movie' ? searchedMovieSchema.extend(fields) : searchedTvSchema.extend(fields);
-      const data = z.object({ cast: z.array(schema) }).parse(response);
+      const data = yield* tmdb.read(
+        z.object({ cast: z.array(schema) }),
+        '/person/' + id + '/' + type + '_credits',
+      );
       return sortPersonTitles(
         data.cast.map((item) => ({
           ...personCreditFields(item, type),
@@ -69,6 +68,6 @@ export function createPersonService(fetchTmdb: TmdbFetch): PersonService {
           popularity: item.popularity,
         })),
       );
-    },
+    }),
   };
 }

@@ -1,5 +1,7 @@
 import 'server-only';
+import { OperationError } from '@movies/api/effect-errors';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Effect } from 'effect';
 
 export type Database = NodePgDatabase;
 
@@ -25,7 +27,7 @@ export function createDatabase(databaseUrl?: string, poolMax = 3): Database | un
 
 /** Stub for a database-backed service method when the API runs without a database. */
 export function requireDatabase(feature: string) {
-  return async function unavailable(): Promise<never> {
-    throw new Error(feature + ' require DATABASE_URL');
+  return function unavailable() {
+    return Effect.fail(new OperationError({ cause: new Error(feature + ' require DATABASE_URL') }));
   };
 }

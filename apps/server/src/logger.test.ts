@@ -3,6 +3,7 @@ import { Writable } from 'node:stream';
 import { createApp } from '@server/app';
 import { createRequestLogger } from '@server/logger';
 import { mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { pino, type Logger } from 'pino';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -23,7 +24,7 @@ function setup(level: string) {
   });
   const logger: Logger = pino({ level }, destination);
   const services = mockServices({
-    home: { list: vi.fn().mockResolvedValue([]), trending: vi.fn() },
+    home: { list: vi.fn().mockReturnValue(Effect.succeed([])), trending: vi.fn() },
   });
   const app = createApp(services, { middleware: [createRequestLogger(logger)] });
   return { app, lines };

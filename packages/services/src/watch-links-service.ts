@@ -1,8 +1,12 @@
 import 'server-only';
+import { fromPromise } from '@movies/api/effect-errors';
 import type { CatalogService } from '@movies/api/router';
 import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { buildWikidataWatchLinks } from '@movies/api/wikidata-watch-links';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import { createTmdbReader } from './tmdb-reader';
 
 const externalIds = z.object({
   wikidata_id: z
@@ -46,18 +50,22 @@ export function createWatchLinksService(
   fetchEntity: typeof fetch = fetch,
   readClaims: WikidataClaimsReader = (itemId) => readWikidataClaims(itemId, fetchEntity),
 ): Pick<CatalogService, 'watchLinks'> {
+  const tmdb = createTmdbReader(fetchTmdb);
   return {
-    async watchLinks({ id, type }) {
-      // Optional enhancement: a failure must never hide regional availability.
-      try {
-        const external = externalIds.parse(await fetchTmdb(`/${type}/${id}/external_ids`));
-        if (!external.wikidata_id) {
+    // Optional enhancement: a failure must never hide regional availability.
+    watchLinks: Effect.fn('Catalog.watchLinks')(
+      function* ({ id, type }) {
+        const { wikidata_id: itemId } = yield* tmdb.read(
+          externalIds,
+          `/${type}/${id}/external_ids`,
+        );
+        if (!itemId) {
           return [];
         }
-        return buildWikidataWatchLinks(await readClaims(external.wikidata_id), type);
-      } catch {
-        return [];
-      }
-    },
+        const claims = yield* fromPromise(() => readClaims(itemId));
+        return buildWikidataWatchLinks(claims, type);
+      },
+      Effect.orElseSucceed(() => []),
+    ),
   };
 }

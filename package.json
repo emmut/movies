@@ -85,6 +85,7 @@
     "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-kit": "^0.31.11",
+    "effect": "catalog:",
     "eslint-plugin-better-tailwindcss": "^4.11.0",
     "fallow": "3.43.0",
     "happy-dom": "21.0.4",

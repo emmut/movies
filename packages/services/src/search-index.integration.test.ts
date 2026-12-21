@@ -5,6 +5,7 @@ import { createSearchIndexReader } from '@movies/db/search-index';
 import { createSearchService } from '@movies/services/search-service';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Effect } from 'effect';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 const db = { transaction: vi.fn() } as unknown as Parameters<typeof createSearchIndexReader>[0];
@@ -117,15 +118,19 @@ describe.skipIf(!process.env.SEARCH_TEST_DATABASE_URL)('PostgreSQL fuzzy search'
     });
     const service = createSearchService(fetcher as TmdbFetch, searchIndexFuzzy);
     expect(
-      (await service.list({ query: 'intersteller', type: 'all', page: 1 })).items[0],
+      (await Effect.runPromise(service.list({ query: 'intersteller', type: 'all', page: 1 })))
+        .items[0],
     ).toMatchObject({ id: 157336, title: 'Interstellar', type: 'movie' });
-    expect((await service.suggestions({ query: 'intersteller' })).items[0]).toMatchObject({
+    expect(
+      (await Effect.runPromise(service.suggestions({ query: 'intersteller' }))).items[0],
+    ).toMatchObject({
       id: 157336,
       title: 'Interstellar',
       type: 'movie',
     });
     expect(
-      (await service.list({ query: 'intersteller', type: 'movie', page: 1 })).items[0],
+      (await Effect.runPromise(service.list({ query: 'intersteller', type: 'movie', page: 1 })))
+        .items[0],
     ).toMatchObject({ id: 157336, title: 'Interstellar' });
   });
 

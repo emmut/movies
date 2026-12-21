@@ -1,5 +1,6 @@
 import { CustomListNotFoundError, CustomListConflictError } from '@movies/db/custom-lists';
 import { createCustomListService } from '@movies/services/custom-list-service';
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const store = vi.hoisted(() => ({
@@ -60,6 +61,12 @@ function setup() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  store.add.mockResolvedValue(undefined);
+  store.update.mockResolvedValue(undefined);
+  store.remove.mockResolvedValue(undefined);
+  store.delete.mockResolvedValue(undefined);
+  store.move.mockResolvedValue(undefined);
+  order.move.mockResolvedValue(undefined);
   store.pageRows.mockResolvedValue({
     ...dated,
     items: rows,
@@ -80,16 +87,18 @@ beforeEach(() => {
 describe('custom list host service', () => {
   it('preserves mixed manual ordering and serializes dates for RPC', async () => {
     const { service } = setup();
-    const page = await service.details('owner', input);
+    const page = await Effect.runPromise(service.details('owner', input));
     expect(page.items.map((item) => item.type)).toEqual(['movie', 'person', 'tv']);
     expect(page.createdAt).toBe('2026-01-01T00:00:00.000Z');
     expect(page.unavailableItems).toBe(0);
     expect(store.pageRows).toHaveBeenCalledWith('owner', id, 1, null);
-    expect((await service.index('owner', { page: 1 })).lists[0].updatedAt).toBe(
+    expect((await Effect.runPromise(service.index('owner', { page: 1 }))).lists[0].updatedAt).toBe(
       '2026-01-02T00:00:00.000Z',
     );
     expect(
-      (await service.status('owner', { resourceId: 2, resourceType: 'person' }))[0].hasItem,
+      (
+        await Effect.runPromise(service.status('owner', { resourceId: 2, resourceType: 'person' }))
+      )[0].hasItem,
     ).toBe(true);
   });
   it('reports missing or mismatched upstream entries without changing stored counts', async () => {
@@ -100,61 +109,73 @@ describe('custom list host service', () => {
       backdrop_path: null,
       vote_average: 8,
     }));
-    const page = await service.details('owner', input);
+    const page = await Effect.runPromise(service.details('owner', input));
     expect(page).toMatchObject({ items: [], unavailableItems: 3, totalItems: 3, itemCount: 3 });
   });
   it('authorizes before hydration or provider work and maps missing lists to NOT_FOUND', async () => {
     const { service, fetcher } = setup();
     store.pageRows.mockRejectedValue(new CustomListNotFoundError());
-    await expect(service.details('foreign', { ...input, providerIds: [8] })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
+    await expect(
+      Effect.runPromise(service.details('foreign', { ...input, providerIds: [8] })),
+    ).rejects.toMatchObject({
+      _tag: 'NotFound',
     });
     expect(fetcher).not.toHaveBeenCalled();
   });
   it('passes the provider/region filter to the canonical store', async () => {
     const { service } = setup();
-    await service.details('owner', { ...input, providerIds: [8] });
+    await Effect.runPromise(service.details('owner', { ...input, providerIds: [8] }));
     expect(store.pageRows).toHaveBeenCalledWith('owner', id, 1, { providerIds: [8], region: 'NO' });
   });
   it('keeps a committed title add successful when optional cache write-through fails', async () => {
     const { service, report } = setup();
     sync.mockRejectedValue(new Error('TMDB unavailable'));
     expect(
-      await service.add('owner', { listId: id, resourceId: 1, resourceType: 'movie' }),
+      await Effect.runPromise(
+        service.add('owner', { listId: id, resourceId: 1, resourceType: 'movie' }),
+      ),
     ).toEqual({ success: true });
     expect(store.add).toHaveBeenCalledWith('owner', id, 1, 'movie');
     expect(report).toHaveBeenCalledOnce();
   });
   it('never attempts title-cache sync for a person and maps duplicate adds to CONFLICT', async () => {
     const { service } = setup();
-    await service.add('owner', { listId: id, resourceId: 2, resourceType: 'person' });
+    await Effect.runPromise(
+      service.add('owner', { listId: id, resourceId: 2, resourceType: 'person' }),
+    );
     expect(sync).not.toHaveBeenCalled();
     store.add.mockRejectedValue(new CustomListConflictError());
     await expect(
-      service.add('owner', { listId: id, resourceId: 1, resourceType: 'movie' }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
+      Effect.runPromise(service.add('owner', { listId: id, resourceId: 1, resourceType: 'movie' })),
+    ).rejects.toMatchObject({ _tag: 'Conflict' });
     expect(sync).not.toHaveBeenCalled();
   });
   it('scopes item ordering to custom lists so a system item ID cannot be reused', async () => {
     const { service } = setup();
-    await service.moveItem('owner', { itemId: id, position: 8 });
+    await Effect.runPromise(service.moveItem('owner', { itemId: id, position: 8 }));
     expect(order.move).toHaveBeenCalledWith('owner', {
       itemId: id,
       position: 8,
       listType: 'custom',
     });
-    await service.update('owner', { listId: id, name: 'New', description: 'Text', emoji: '⭐' });
+    await Effect.runPromise(
+      service.update('owner', { listId: id, name: 'New', description: 'Text', emoji: '⭐' }),
+    );
     expect(store.update).toHaveBeenCalledWith('owner', id, 'New', 'Text', '⭐');
-    await service.remove('owner', { listId: id, resourceId: 1, resourceType: 'tv' });
+    await Effect.runPromise(
+      service.remove('owner', { listId: id, resourceId: 1, resourceType: 'tv' }),
+    );
     expect(store.remove).toHaveBeenCalledWith('owner', id, 1, 'tv');
-    await service.delete('owner', { listId: id });
+    await Effect.runPromise(service.delete('owner', { listId: id }));
     expect(store.delete).toHaveBeenCalledWith('owner', id);
-    await service.move('owner', { listId: id, position: 3 });
+    await Effect.runPromise(service.move('owner', { listId: id, position: 3 }));
     expect(store.move).toHaveBeenCalledWith('owner', id, 3);
   });
   it('does not present an unavailable database as an empty list', async () => {
     const { fetcher, report } = setup();
     const service = createCustomListService(undefined, fetcher, report);
-    await expect(service.index('owner', { page: 1 })).rejects.toThrow('DATABASE_URL');
+    await expect(Effect.runPromise(service.index('owner', { page: 1 }))).rejects.toThrow(
+      'DATABASE_URL',
+    );
   });
 });

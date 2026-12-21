@@ -1,5 +1,6 @@
 import 'server-only';
 import type { CustomListService } from '@movies/api/custom-lists';
+import { Conflict, fromPromise, NotFound, OperationError } from '@movies/api/effect-errors';
 import { fulfilledValues } from '@movies/api/settled';
 import { parseWatchProviderFilter } from '@movies/api/system-lists';
 import type { TmdbFetch } from '@movies/api/tmdb-fetch';
@@ -17,7 +18,9 @@ import { hydrateListCard } from '@movies/services/list-card';
 import { tmdbImageUrl } from '@movies/services/media-card';
 import { createTitleSource } from '@movies/services/title-source';
 import { personDetailsSchema } from '@movies/services/tmdb-search-model';
-import { ORPCError } from '@orpc/server';
+import { Effect } from 'effect';
+
+import { createTmdbReader } from './tmdb-reader';
 
 type Dated = { createdAt: Date; updatedAt: Date };
 
@@ -27,22 +30,19 @@ function serializeDates<T extends Dated>(
   return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
-function translateListError(error: unknown): never {
-  if (error instanceof CustomListNotFoundError || error instanceof ListItemNotFoundError) {
-    throw new ORPCError('NOT_FOUND');
-  }
-  if (error instanceof CustomListConflictError) {
-    throw new ORPCError('CONFLICT');
-  }
-  throw error;
-}
-
-async function listOperation<T>(operation: () => Promise<T>): Promise<T> {
-  try {
-    return await operation();
-  } catch (error) {
-    return translateListError(error);
-  }
+function listOperation<T>(operation: () => Promise<T>) {
+  return Effect.tryPromise({
+    try: operation,
+    catch(error) {
+      if (error instanceof CustomListNotFoundError || error instanceof ListItemNotFoundError) {
+        return new NotFound();
+      }
+      if (error instanceof CustomListConflictError) {
+        return new Conflict();
+      }
+      return new OperationError({ cause: error });
+    },
+  });
 }
 
 export function createCustomListService(
@@ -65,17 +65,22 @@ export function createCustomListService(
       moveItem: unavailable,
     };
   }
+  const tmdb = createTmdbReader(fetchTmdb);
   const source = createTitleSource(fetchTmdb);
   const store = createCustomListStore(database, (scope) =>
     ensureTitleAvailability(database, source, scope),
   );
   const order = createListItemOrderingStore(database);
 
-  async function hydrate(row: { id: string; resourceId: number; resourceType: string }) {
+  const hydrate = Effect.fnUntraced(function* (row: {
+    id: string;
+    resourceId: number;
+    resourceType: string;
+  }) {
     if (row.resourceType === 'person') {
-      const person = personDetailsSchema.parse(await fetchTmdb('/person/' + row.resourceId));
+      const person = yield* tmdb.read(personDetailsSchema, '/person/' + row.resourceId);
       if (person.id !== row.resourceId) {
-        throw new Error('Unexpected person identifier');
+        return yield* new OperationError({ cause: new Error('Unexpected person identifier') });
       }
       return {
         type: 'person' as const,
@@ -86,78 +91,80 @@ export function createCustomListService(
       };
     }
     if (row.resourceType !== 'movie' && row.resourceType !== 'tv') {
-      throw new Error('Unsupported list resource');
+      return yield* new OperationError({ cause: new Error('Unsupported list resource') });
     }
-    return hydrateListCard(fetchTmdb, row, row.resourceType);
-  }
+    return yield* hydrateListCard(tmdb, row, row.resourceType);
+  });
 
   return {
-    async index(userId, input) {
-      const page = await store.index(userId, input.page);
+    index: Effect.fn('CustomLists.index')(function* (userId, input) {
+      const page = yield* fromPromise(() => store.index(userId, input.page));
       return { ...page, itemsPerPage: LISTS_PER_PAGE, lists: page.lists.map(serializeDates) };
-    },
-    async details(userId, input) {
-      return listOperation(async () => {
-        const rows = await store.pageRows(
+    }),
+    details: Effect.fn('CustomLists.details')(function* (userId, input) {
+      const rows = yield* listOperation(() =>
+        store.pageRows(
           userId,
           input.listId,
           input.page,
           parseWatchProviderFilter(input.providerIds, input.region),
-        );
-        const items = await fulfilledValues(rows.items, hydrate);
-        return {
-          ...serializeDates(rows),
-          itemsPerPage: ITEMS_PER_PAGE,
-          items,
-          unavailableItems: rows.items.length - items.length,
-        };
-      });
-    },
-    async create(userId, input) {
-      return store.create(userId, input.name, input.description, input.emoji);
-    },
-    async update(userId, input) {
-      await listOperation(() =>
-        store.update(userId, input.listId, input.name, input.description, input.emoji),
+        ),
       );
-      return { success: true };
+      const items = yield* fulfilledValues(rows.items, hydrate);
+      return {
+        ...serializeDates(rows),
+        itemsPerPage: ITEMS_PER_PAGE,
+        items,
+        unavailableItems: rows.items.length - items.length,
+      };
+    }),
+    create(userId, input) {
+      return fromPromise(() => store.create(userId, input.name, input.description, input.emoji));
     },
-    async delete(userId, input) {
-      await listOperation(() => store.delete(userId, input.listId));
-      return { success: true };
+    update(userId, input) {
+      return listOperation(() =>
+        store.update(userId, input.listId, input.name, input.description, input.emoji),
+      ).pipe(Effect.as({ success: true }));
     },
-    async add(userId, input) {
-      await listOperation(() =>
+    delete(userId, input) {
+      return listOperation(() => store.delete(userId, input.listId)).pipe(
+        Effect.as({ success: true }),
+      );
+    },
+    add: Effect.fn('CustomLists.add')(function* (userId, input) {
+      yield* listOperation(() =>
         store.add(userId, input.listId, input.resourceId, input.resourceType),
       );
-      if (input.resourceType !== 'person') {
-        try {
-          await syncTitle(database, source, {
-            mediaType: input.resourceType,
-            tmdbId: input.resourceId,
-          });
-        } catch (error) {
-          reportSyncError(error);
-        }
+      const { resourceType, resourceId } = input;
+      if (resourceType !== 'person') {
+        yield* fromPromise(() =>
+          syncTitle(database, source, {
+            mediaType: resourceType,
+            tmdbId: resourceId,
+          }),
+        ).pipe(Effect.catch(({ cause }) => Effect.sync(() => reportSyncError(cause))));
       }
       return { success: true };
-    },
-    async remove(userId, input) {
-      await listOperation(() =>
+    }),
+    remove(userId, input) {
+      return listOperation(() =>
         store.remove(userId, input.listId, input.resourceId, input.resourceType),
+      ).pipe(Effect.as({ success: true }));
+    },
+    status(userId, input) {
+      return fromPromise(() => store.status(userId, input.resourceId, input.resourceType)).pipe(
+        Effect.map((rows) => rows.map(serializeDates)),
       );
-      return { success: true };
     },
-    async status(userId, input) {
-      return (await store.status(userId, input.resourceId, input.resourceType)).map(serializeDates);
+    move(userId, input) {
+      return listOperation(() => store.move(userId, input.listId, input.position)).pipe(
+        Effect.as({ success: true }),
+      );
     },
-    async move(userId, input) {
-      await listOperation(() => store.move(userId, input.listId, input.position));
-      return { success: true };
-    },
-    async moveItem(userId, input) {
-      await listOperation(() => order.move(userId, { ...input, listType: 'custom' }));
-      return { success: true };
+    moveItem(userId, input) {
+      return listOperation(() => order.move(userId, { ...input, listType: 'custom' })).pipe(
+        Effect.as({ success: true }),
+      );
     },
   };
 }

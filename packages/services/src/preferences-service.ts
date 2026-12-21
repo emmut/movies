@@ -1,9 +1,13 @@
 import 'server-only';
+import { fromPromise } from '@movies/api/effect-errors';
 import type { PreferencesService } from '@movies/api/router';
 import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { createUserPreferenceStore } from '@movies/db/user-preferences';
 import { requireDatabase, type Database } from '@movies/services/database';
 import { readWatchProviders, toProviderChoices } from '@movies/services/watch-provider-options';
+import { Effect } from 'effect';
+
+import { createTmdbReader } from './tmdb-reader';
 
 const missingDatabase = requireDatabase('Account preferences');
 
@@ -12,8 +16,9 @@ export function createPreferencesService(
   database: Database | undefined,
   fetchTmdb: TmdbFetch,
 ): PreferencesService {
-  async function providerOptions(input: Parameters<PreferencesService['providerOptions']>[0]) {
-    return toProviderChoices(await readWatchProviders(fetchTmdb, 'movie', input.region));
+  const tmdb = createTmdbReader(fetchTmdb);
+  function providerOptions(input: Parameters<PreferencesService['providerOptions']>[0]) {
+    return readWatchProviders(tmdb, 'movie', input.region).pipe(Effect.map(toProviderChoices));
   }
   if (!database) {
     return {
@@ -27,17 +32,23 @@ export function createPreferencesService(
   const store = createUserPreferenceStore(database);
   return {
     providerOptions,
-    async providers(userId) {
-      return { providerIds: await store.readProviders(userId) };
+    providers(userId) {
+      return fromPromise(() => store.readProviders(userId)).pipe(
+        Effect.map((providerIds) => ({ providerIds })),
+      );
     },
-    async setProviders(userId, input) {
-      return { providerIds: await store.writeProviders(userId, input.providerIds) };
+    setProviders(userId, input) {
+      return fromPromise(() => store.writeProviders(userId, input.providerIds)).pipe(
+        Effect.map((providerIds) => ({ providerIds })),
+      );
     },
-    async region(userId) {
-      return { region: await store.readRegion(userId) };
+    region(userId) {
+      return fromPromise(() => store.readRegion(userId)).pipe(Effect.map((region) => ({ region })));
     },
-    async setRegion(userId, input) {
-      return { region: await store.writeRegion(userId, input.region) };
+    setRegion(userId, input) {
+      return fromPromise(() => store.writeRegion(userId, input.region)).pipe(
+        Effect.map((region) => ({ region })),
+      );
     },
   };
 }

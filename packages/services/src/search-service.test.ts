@@ -1,5 +1,6 @@
 import { searchInput } from '@movies/api/search';
 import { createSearchService } from '@movies/services/search-service';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const movie = {
@@ -35,7 +36,9 @@ describe('native search service', () => {
       .mockResolvedValue(
         page([{ ...movie, id: 43, title: 'Alien: Romulus', popularity: 100 }, movie]),
       );
-    const result = await createSearchService(fetcher).list(searchInput.parse({ query: 'alien' }));
+    const result = await Effect.runPromise(
+      createSearchService(fetcher).list(searchInput.parse({ query: 'alien' })),
+    );
     expect(result.items.map((item) => item.id)).toEqual([42, 43]);
     expect(result.items[0]).toMatchObject({
       type: 'movie',
@@ -49,8 +52,10 @@ describe('native search service', () => {
   });
   it('preserves movie year parsing and positive pagination bounds', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([movie], 900));
-    const result = await createSearchService(fetcher).list(
-      searchInput.parse({ query: 'heat 1995 movie', type: 'movie' }),
+    const result = await Effect.runPromise(
+      createSearchService(fetcher).list(
+        searchInput.parse({ query: 'heat 1995 movie', type: 'movie' }),
+      ),
     );
     expect(fetcher).toHaveBeenCalledWith('/search/movie', {
       searchParams: {
@@ -68,8 +73,8 @@ describe('native search service', () => {
       .fn()
       .mockResolvedValueOnce(page([]))
       .mockResolvedValueOnce(page([movie]));
-    await createSearchService(fetcher).list(
-      searchInput.parse({ query: 'heat 1995', type: 'movie' }),
+    await Effect.runPromise(
+      createSearchService(fetcher).list(searchInput.parse({ query: 'heat 1995', type: 'movie' })),
     );
     expect(fetcher.mock.calls[1][1].searchParams.query).toBe('heat 1995');
     expect(fetcher.mock.calls[1][1].searchParams.primary_release_year).toBeUndefined();
@@ -77,8 +82,10 @@ describe('native search service', () => {
   it('uses the TV endpoint and does not consult the index after page one', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([series]));
     const fuzzy = vi.fn().mockResolvedValue([]);
-    const result = await createSearchService(fetcher, fuzzy).list(
-      searchInput.parse({ query: 'office', type: 'tv', page: 2 }),
+    const result = await Effect.runPromise(
+      createSearchService(fetcher, fuzzy).list(
+        searchInput.parse({ query: 'office', type: 'tv', page: 2 }),
+      ),
     );
     expect(result.items[0]).toMatchObject({ type: 'tv', title: 'The Office' });
     expect(fetcher).toHaveBeenCalledWith('/search/tv', {
@@ -93,8 +100,8 @@ describe('native search service', () => {
   });
   it('preserves person department, known-for titles and profile artwork', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([person]));
-    const result = await createSearchService(fetcher).list(
-      searchInput.parse({ query: 'weaver', type: 'person' }),
+    const result = await Effect.runPromise(
+      createSearchService(fetcher).list(searchInput.parse({ query: 'weaver', type: 'person' })),
     );
     expect(result.items[0]).toEqual({
       id: 7,
@@ -111,8 +118,8 @@ describe('native search service', () => {
       .mockResolvedValueOnce(page([movie]))
       .mockResolvedValueOnce(page([series]))
       .mockResolvedValueOnce(page([person]));
-    const result = await createSearchService(fetcher).list(
-      searchInput.parse({ query: 'alien 1979' }),
+    const result = await Effect.runPromise(
+      createSearchService(fetcher).list(searchInput.parse({ query: 'alien 1979' })),
     );
     expect(result.items.map((item) => item.type).sort()).toEqual(['movie', 'person', 'tv']);
     expect(fetcher).not.toHaveBeenCalledWith('/search/multi', expect.anything());
@@ -129,8 +136,8 @@ describe('native search service', () => {
         score: 1,
       },
     ]);
-    const result = await createSearchService(fetcher, fuzzy).list(
-      searchInput.parse({ query: 'alieen' }),
+    const result = await Effect.runPromise(
+      createSearchService(fetcher, fuzzy).list(searchInput.parse({ query: 'alieen' })),
     );
     expect(result.items[0]).toMatchObject({ id: 42, type: 'movie', title: 'Alien' });
     expect(result.totalPages).toBe(1);
@@ -141,12 +148,16 @@ describe('native search service', () => {
     const fuzzy = vi.fn().mockRejectedValue(new Error('index offline'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(
-      (await createSearchService(fetcher, fuzzy).list(searchInput.parse({ query: 'alien' }))).items,
+      (
+        await Effect.runPromise(
+          createSearchService(fetcher, fuzzy).list(searchInput.parse({ query: 'alien' })),
+        )
+      ).items,
     ).toHaveLength(1);
     log.mockRestore();
     fetcher.mockResolvedValueOnce(page([{ ...movie, id: -1 }]));
     await expect(
-      createSearchService(fetcher).list(searchInput.parse({ query: 'alien' })),
+      Effect.runPromise(createSearchService(fetcher).list(searchInput.parse({ query: 'alien' }))),
     ).rejects.toThrow();
   });
 });
@@ -154,7 +165,9 @@ describe('native search service', () => {
 it('suggests mixed native destinations without waking the index when TMDB has results', async () => {
   const fetcher = vi.fn().mockResolvedValue(page([movie, person, series]));
   const fuzzy = vi.fn();
-  const result = await createSearchService(fetcher, fuzzy).suggestions({ query: 'alien' });
+  const result = await Effect.runPromise(
+    createSearchService(fetcher, fuzzy).suggestions({ query: 'alien' }),
+  );
   expect(result.items.map((item) => item.type).sort()).toEqual(['movie', 'person', 'tv']);
   expect(fuzzy).not.toHaveBeenCalled();
 });
@@ -166,7 +179,9 @@ it('uses the canonical typo fallback for empty suggestions', async () => {
     .mockResolvedValue([
       { tmdbId: 42, mediaType: 'movie', title: 'Alien', popularity: 10, similarity: 0.7, score: 1 },
     ]);
-  const result = await createSearchService(fetcher, fuzzy).suggestions({ query: 'alieen' });
+  const result = await Effect.runPromise(
+    createSearchService(fetcher, fuzzy).suggestions({ query: 'alieen' }),
+  );
   expect(result.items[0]).toMatchObject({ id: 42, type: 'movie', title: 'Alien' });
   expect(fuzzy).toHaveBeenCalled();
 });

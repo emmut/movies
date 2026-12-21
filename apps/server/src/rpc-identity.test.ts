@@ -1,6 +1,7 @@
 import { createApp } from '@server/app';
 import { mockAuth } from '@server/test-auth';
 import { createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { expect, it, vi } from 'vite-plus/test';
 
 it('derives RPC ownership from Better Auth and does not consult ingress assertions', async () => {
@@ -13,7 +14,7 @@ it('derives RPC ownership from Better Auth and does not consult ingress assertio
   };
   const auth = mockAuth(user);
   const services = mockServices();
-  vi.mocked(services.preferences.region).mockResolvedValue({ region: 'SE' });
+  vi.mocked(services.preferences.region).mockReturnValue(Effect.succeed({ region: 'SE' }));
   const clientIp = vi.fn(() => {
     throw new Error('Public ingress unavailable');
   });
@@ -35,7 +36,7 @@ it('derives RPC ownership from Better Auth and does not consult ingress assertio
 it('does not resolve sessions or ingress IPs for public catalog reads', async () => {
   const auth = mockAuth();
   const services = mockServices();
-  vi.mocked(services.home.list).mockResolvedValue([]);
+  vi.mocked(services.home.list).mockReturnValue(Effect.succeed([]));
   const clientIp = vi.fn();
   const client = createTestClient(createApp(services, { auth, clientIp }));
   expect(await client.home.list({ category: 'popular-tv' })).toEqual([]);

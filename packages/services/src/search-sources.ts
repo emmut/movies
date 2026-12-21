@@ -12,6 +12,14 @@ import {
   tvDetailsSchema,
   personDetailsSchema,
 } from '@movies/services/tmdb-search-model';
+import { Effect } from 'effect';
+
+import { createTmdbReader } from './tmdb-reader';
+
+const moviePage = tmdbSearchPageSchema(searchedMovieSchema);
+const tvPage = tmdbSearchPageSchema(searchedTvSchema);
+const personPage = tmdbSearchPageSchema(searchedPersonSchema);
+const multiPage = tmdbSearchPageSchema(searchedMultiSchema);
 
 function unchanged<T>(value: T) {
   return value;
@@ -21,68 +29,55 @@ export function createSearchSources(
   fetchTmdb: TmdbFetch,
   fuzzy: SearchSources['fuzzy'],
 ): SearchSources {
+  const tmdb = createTmdbReader(fetchTmdb);
   const hydrator = createSearchHydrator({
-    async movie(id) {
-      return movieDetailsSchema.parse(await fetchTmdb('/movie/' + id));
-    },
-    async tv(id) {
-      return tvDetailsSchema.parse(await fetchTmdb('/tv/' + id));
-    },
-    async person(id) {
-      return personDetailsSchema.parse(await fetchTmdb('/person/' + id));
-    },
+    movie: (id) => tmdb.read(movieDetailsSchema, '/movie/' + id),
+    tv: (id) => tmdb.read(tvDetailsSchema, '/tv/' + id),
+    person: (id) => tmdb.read(personDetailsSchema, '/person/' + id),
   });
   return {
-    async movies(query, page, year) {
-      const data = tmdbSearchPageSchema(searchedMovieSchema).parse(
-        await fetchTmdb('/search/movie', {
-          searchParams: {
-            query,
-            page,
-            include_adult: 'false',
-            include_video: 'false',
-            primary_release_year: year,
-          },
-        }),
-      );
+    movies: Effect.fnUntraced(function* (query, page, year) {
+      const data = yield* tmdb.read(moviePage, '/search/movie', {
+        searchParams: {
+          query,
+          page,
+          include_adult: 'false',
+          include_video: 'false',
+          primary_release_year: year,
+        },
+      });
       return {
         movies: data.results,
         totalPages: data.total_pages,
         totalResults: data.total_results,
       };
-    },
-    async tv(query, page, year) {
-      const data = tmdbSearchPageSchema(searchedTvSchema).parse(
-        await fetchTmdb('/search/tv', {
-          searchParams: { query, page, include_adult: 'false', first_air_date_year: year },
-        }),
-      );
+    }),
+    tv: Effect.fnUntraced(function* (query, page, year) {
+      const data = yield* tmdb.read(tvPage, '/search/tv', {
+        searchParams: { query, page, include_adult: 'false', first_air_date_year: year },
+      });
       return {
         tvShows: data.results,
         totalPages: data.total_pages,
         totalResults: data.total_results,
       };
-    },
-    async persons(query, page) {
-      const data = tmdbSearchPageSchema(searchedPersonSchema).parse(
-        await fetchTmdb('/search/person', {
-          searchParams: { query, page, include_adult: 'false' },
-        }),
-      );
+    }),
+    persons: Effect.fnUntraced(function* (query, page) {
+      const data = yield* tmdb.read(personPage, '/search/person', {
+        searchParams: { query, page, include_adult: 'false' },
+      });
       return {
         persons: data.results,
         totalPages: data.total_pages,
         totalResults: data.total_results,
       };
-    },
-    async multi(query, page) {
-      const data = tmdbSearchPageSchema(searchedMultiSchema).parse(
-        await fetchTmdb('/search/multi', {
-          searchParams: { query, page, include_adult: 'false' },
-        }),
-      );
+    }),
+    multi: Effect.fnUntraced(function* (query, page) {
+      const data = yield* tmdb.read(multiPage, '/search/multi', {
+        searchParams: { query, page, include_adult: 'false' },
+      });
       return { results: data.results, totalPages: data.total_pages };
-    },
+    }),
     fuzzy,
     hydrate: hydrator.hydrateSearchIndexHits,
     poster: unchanged,

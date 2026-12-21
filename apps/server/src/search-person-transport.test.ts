@@ -1,16 +1,17 @@
 import { createApp } from '@server/app';
 import { createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
   const search = {
-    list: vi.fn().mockResolvedValue({ items: [], totalPages: 0 }),
-    suggestions: vi.fn().mockResolvedValue({ items: [], totalPages: 0 }),
+    list: vi.fn().mockReturnValue(Effect.succeed({ items: [], totalPages: 0 })),
+    suggestions: vi.fn().mockReturnValue(Effect.succeed({ items: [], totalPages: 0 })),
   };
   const person = {
     ...mockServices().person,
     details: vi.fn(),
-    credits: vi.fn().mockResolvedValue([]),
+    credits: vi.fn().mockReturnValue(Effect.succeed([])),
   };
   const app = createApp(mockServices({ search, person }));
   const client = createTestClient(app);
@@ -52,7 +53,9 @@ describe('search and person RPC contracts', () => {
   });
   it('rejects invalid result identities at the output boundary', async () => {
     const { client, search } = setup();
-    search.list.mockResolvedValueOnce({ items: [{ id: -1, type: 'person' }], totalPages: 1 });
+    search.list.mockReturnValueOnce(
+      Effect.succeed({ items: [{ id: -1, type: 'person' }], totalPages: 1 }),
+    );
     await expect(client.search.list({ query: 'test' })).rejects.toMatchObject({
       code: 'INTERNAL_SERVER_ERROR',
     });

@@ -1,8 +1,10 @@
 import 'server-only';
 import { watchProviderIdSchema, type ProviderChoice } from '@movies/api/preferences';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { tmdbImageUrl } from '@movies/services/media-card';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import type { createTmdbReader } from './tmdb-reader';
 
 const responseSchema = z.object({
   results: z.array(
@@ -15,16 +17,16 @@ const responseSchema = z.object({
   ),
 });
 
-export async function readWatchProviders(
-  fetchTmdb: TmdbFetch,
+export const readWatchProviders = Effect.fnUntraced(function* (
+  tmdb: ReturnType<typeof createTmdbReader>,
   type: 'movie' | 'tv',
   region: string,
 ) {
-  const data = await fetchTmdb('/watch/providers/' + type, {
+  const data = yield* tmdb.read(responseSchema, '/watch/providers/' + type, {
     searchParams: { watch_region: region },
   });
-  return responseSchema.parse(data).results;
-}
+  return data.results;
+});
 
 export function toProviderChoices(
   records: z.infer<typeof responseSchema>['results'],

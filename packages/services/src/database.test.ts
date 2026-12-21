@@ -1,12 +1,13 @@
 import { createDatabase, requireDatabase } from '@movies/services/database';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 vi.mock('drizzle-orm/node-postgres', () => ({ drizzle: vi.fn() }));
 
 describe('requireDatabase', () => {
   it('rejects with the feature that needs a database', async () => {
-    await expect(requireDatabase('System lists')()).rejects.toThrow(
+    await expect(Effect.runPromise(requireDatabase('System lists')())).rejects.toThrow(
       'System lists require DATABASE_URL',
     );
   });

@@ -1,5 +1,6 @@
 import { discoveryInput } from '@movies/api/discover';
 import { createDiscoveryService } from '@movies/services/discovery-service';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const record = {
@@ -15,7 +16,9 @@ describe('discovery service', () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue({ results: [record], total_pages: 900, total_results: 10000 });
-    const result = await createDiscoveryService(fetcher).list(discoveryInput.parse({}));
+    const result = await Effect.runPromise(
+      createDiscoveryService(fetcher).list(discoveryInput.parse({})),
+    );
     expect(fetcher).toHaveBeenCalledWith('/discover/movie', {
       searchParams: {
         page: 1,
@@ -36,17 +39,19 @@ describe('discovery service', () => {
   });
   it('preserves all explicit TV filters and OR semantics', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
-    await createDiscoveryService(fetcher).list(
-      discoveryInput.parse({
-        type: 'tv',
-        page: 2,
-        region: 'US',
-        genreIds: [1, 2],
-        providerIds: [8, 9],
-        originCountries: ['SE', 'US'],
-        sortBy: 'first_air_date.asc',
-        runtime: 90,
-      }),
+    await Effect.runPromise(
+      createDiscoveryService(fetcher).list(
+        discoveryInput.parse({
+          type: 'tv',
+          page: 2,
+          region: 'US',
+          genreIds: [1, 2],
+          providerIds: [8, 9],
+          originCountries: ['SE', 'US'],
+          sortBy: 'first_air_date.asc',
+          runtime: 90,
+        }),
+      ),
     );
     expect(fetcher).toHaveBeenCalledWith('/discover/tv', {
       searchParams: {
@@ -65,7 +70,9 @@ describe('discovery service', () => {
   });
   it('does not apply implicit providers when an origin country is selected', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
-    await createDiscoveryService(fetcher).list(discoveryInput.parse({ originCountries: ['IR'] }));
+    await Effect.runPromise(
+      createDiscoveryService(fetcher).list(discoveryInput.parse({ originCountries: ['IR'] })),
+    );
     expect(fetcher.mock.calls[0][1].searchParams).not.toHaveProperty('with_watch_providers');
   });
   it('loads regional choices concurrently and normalizes ordered output', async () => {
@@ -87,7 +94,9 @@ describe('discovery service', () => {
         { iso_3166_1: 'ZZ', english_name: 'Unsupported country' },
       ];
     });
-    const result = await createDiscoveryService(fetcher).options({ type: 'tv', region: 'US' });
+    const result = await Effect.runPromise(
+      createDiscoveryService(fetcher).options({ type: 'tv', region: 'US' }),
+    );
     expect(fetcher).toHaveBeenCalledWith('/watch/providers/tv', {
       searchParams: { watch_region: 'US' },
     });
@@ -101,15 +110,17 @@ describe('discovery service', () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue({ results: [{ ...record, id: -1 }], total_pages: 1, total_results: 1 });
-    await expect(createDiscoveryService(fetcher).list(discoveryInput.parse({}))).rejects.toThrow();
+    await expect(
+      Effect.runPromise(createDiscoveryService(fetcher).list(discoveryInput.parse({}))),
+    ).rejects.toThrow();
   });
   it('propagates upstream failures for a retryable UI', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('offline'));
-    await expect(createDiscoveryService(fetcher).list(discoveryInput.parse({}))).rejects.toThrow(
-      'offline',
-    );
     await expect(
-      createDiscoveryService(fetcher).options({ type: 'movie', region: 'SE' }),
+      Effect.runPromise(createDiscoveryService(fetcher).list(discoveryInput.parse({}))),
+    ).rejects.toThrow('offline');
+    await expect(
+      Effect.runPromise(createDiscoveryService(fetcher).options({ type: 'movie', region: 'SE' })),
     ).rejects.toThrow('offline');
   });
 });
@@ -117,13 +128,15 @@ describe('discovery service', () => {
 it('combines company, keyword and TV network filters with OR semantics and explicit providers', async () => {
   const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
   const service = createDiscoveryService(fetcher);
-  await service.list(
-    discoveryInput.parse({
-      type: 'tv',
-      companyIds: [2, 3],
-      networkIds: [49, 213],
-      keywordIds: [9],
-    }),
+  await Effect.runPromise(
+    service.list(
+      discoveryInput.parse({
+        type: 'tv',
+        companyIds: [2, 3],
+        networkIds: [49, 213],
+        keywordIds: [9],
+      }),
+    ),
   );
   expect(fetcher.mock.calls[0][1].searchParams).toMatchObject({
     with_companies: '2|3',
@@ -131,8 +144,10 @@ it('combines company, keyword and TV network filters with OR semantics and expli
     with_keywords: '9',
   });
   expect(fetcher.mock.calls[0][1].searchParams).not.toHaveProperty('with_watch_providers');
-  await service.list(
-    discoveryInput.parse({ type: 'movie', networkIds: [49], companyIds: [2], providerIds: [8] }),
+  await Effect.runPromise(
+    service.list(
+      discoveryInput.parse({ type: 'movie', networkIds: [49], companyIds: [2], providerIds: [8] }),
+    ),
   );
   expect(fetcher.mock.calls[1][1].searchParams).not.toHaveProperty('with_networks');
   expect(fetcher.mock.calls[1][1].searchParams).toMatchObject({

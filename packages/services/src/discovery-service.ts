@@ -7,7 +7,10 @@ import { isOriginCountryCode } from '@movies/config/countries';
 import { createDiscoveryFacetService } from '@movies/services/discovery-facets';
 import { tmdbCardSchema, toMediaCard } from '@movies/services/media-card';
 import { readWatchProviders, toProviderChoices } from '@movies/services/watch-provider-options';
+import { Effect } from 'effect';
 import { z } from 'zod';
+
+import { createTmdbReader, decode } from './tmdb-reader';
 
 const pageSchema = z.object({
   results: z.array(tmdbCardSchema),
@@ -22,54 +25,60 @@ const countrySchema = z.array(
 );
 
 export function createDiscoveryService(fetchTmdb: TmdbFetch): DiscoveryService {
+  const tmdb = createTmdbReader(fetchTmdb);
+  const readGenres = Effect.fnUntraced(function* ({ type }: { type: 'movie' | 'tv' }) {
+    const data = yield* tmdb.read(genreSchema, '/genre/' + type + '/list');
+    return data.genres;
+  });
   return {
-    async genres({ type }) {
-      return genreSchema.parse(await fetchTmdb('/genre/' + type + '/list')).genres;
-    },
-    async providerCatalog({ type, region }) {
-      return z.array(providerRecordSchema).parse(await readWatchProviders(fetchTmdb, type, region));
-    },
-    facets: createDiscoveryFacetService(fetchTmdb),
-    async list(input) {
-      const data = pageSchema.parse(
-        await fetchTmdb('/discover/' + input.type, {
-          searchParams: buildDiscoverSearchParams({
-            genreIds: input.genreIds,
-            keywordIds: input.keywordIds,
-            companyIds: input.companyIds,
-            networkIds: input.type === 'tv' ? input.networkIds : [],
-            page: input.page,
-            sortBy: input.sortBy,
-            watchRegion: input.region,
-            watchProviders: input.providerIds.join('|') || undefined,
-            withRuntimeLte: input.runtime,
-            withOriginCountry: input.originCountries.join('|') || undefined,
-          }),
-        }),
+    genres: readGenres,
+    providerCatalog: Effect.fn('Discovery.providerCatalog')(function* ({ type, region }) {
+      return yield* decode(
+        z.array(providerRecordSchema),
+        yield* readWatchProviders(tmdb, type, region),
       );
+    }),
+    facets: createDiscoveryFacetService(fetchTmdb),
+    list: Effect.fn('Discovery.list')(function* (input) {
+      const data = yield* tmdb.read(pageSchema, '/discover/' + input.type, {
+        searchParams: buildDiscoverSearchParams({
+          genreIds: input.genreIds,
+          keywordIds: input.keywordIds,
+          companyIds: input.companyIds,
+          networkIds: input.type === 'tv' ? input.networkIds : [],
+          page: input.page,
+          sortBy: input.sortBy,
+          watchRegion: input.region,
+          watchProviders: input.providerIds.join('|') || undefined,
+          withRuntimeLte: input.runtime,
+          withOriginCountry: input.originCountries.join('|') || undefined,
+        }),
+      });
       return {
         items: data.results.map((item) => toMediaCard(item, input.type)),
         totalPages: Math.min(500, data.total_pages),
         totalResults: data.total_results,
       };
-    },
-    async options({ type, region }) {
-      const [genreData, providerData, countryData] = await Promise.all([
-        fetchTmdb('/genre/' + type + '/list'),
-        readWatchProviders(fetchTmdb, type, region),
-        fetchTmdb('/configuration/countries'),
-      ]);
+    }),
+    options: Effect.fn('Discovery.options')(function* ({ type, region }) {
+      const [genres, providerData, countries] = yield* Effect.all(
+        [
+          readGenres({ type }),
+          readWatchProviders(tmdb, type, region),
+          tmdb.read(countrySchema, '/configuration/countries'),
+        ],
+        { concurrency: 'unbounded' },
+      );
       return {
-        genres: genreSchema.parse(genreData).genres,
+        genres,
         providers: toProviderChoices(
           providerData.sort((a, b) => a.display_priority - b.display_priority),
         ),
-        countries: countrySchema
-          .parse(countryData)
+        countries: countries
           .filter((country) => isOriginCountryCode(country.iso_3166_1))
           .map((country) => ({ code: country.iso_3166_1, name: country.english_name }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       };
-    },
+    }),
   };
 }

@@ -1,4 +1,5 @@
 import { createCatalogImdbService } from '@movies/services/catalog-imdb-service';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const input = { id: 42, type: 'movie' } as const;
@@ -9,7 +10,9 @@ describe('catalog IMDb service', () => {
       const fetcher = vi.fn().mockResolvedValue({ imdb_id: 'tt0816692', private_field: 'discard' });
       const readRating = vi.fn().mockResolvedValue({ rating: 8.7, numVotes: 2400000 });
       expect(
-        await createCatalogImdbService(fetcher, { readRating }).imdb({ id: 42, type }),
+        await Effect.runPromise(
+          createCatalogImdbService(fetcher, { readRating }).imdb({ id: 42, type }),
+        ),
       ).toEqual({
         url: 'https://www.imdb.com/title/tt0816692/',
         rating: { rating: 8.7, numVotes: 2400000 },
@@ -24,8 +27,10 @@ describe('catalog IMDb service', () => {
     async (imdb_id) => {
       const readRating = vi.fn();
       expect(
-        await createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
-          input,
+        await Effect.runPromise(
+          createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
+            input,
+          ),
         ),
       ).toEqual({ url: null, rating: null, ratingUnavailable: false });
       expect(readRating).not.toHaveBeenCalled();
@@ -33,14 +38,16 @@ describe('catalog IMDb service', () => {
   );
   it('keeps the title link without a configured reader or ingested rating', async () => {
     const fetcher = vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' });
-    expect(await createCatalogImdbService(fetcher).imdb(input)).toEqual({
+    expect(await Effect.runPromise(createCatalogImdbService(fetcher).imdb(input))).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
       rating: null,
       ratingUnavailable: false,
     });
     expect(
-      await createCatalogImdbService(fetcher, { readRating: vi.fn().mockResolvedValue(null) }).imdb(
-        input,
+      await Effect.runPromise(
+        createCatalogImdbService(fetcher, { readRating: vi.fn().mockResolvedValue(null) }).imdb(
+          input,
+        ),
       ),
     ).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
@@ -55,16 +62,18 @@ describe('catalog IMDb service', () => {
       readRating: vi.fn().mockRejectedValue(error),
       onRatingError,
     });
-    expect(await service.imdb(input)).toEqual({
+    expect(await Effect.runPromise(service.imdb(input))).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
       rating: null,
       ratingUnavailable: true,
     });
     expect(onRatingError).toHaveBeenCalledExactlyOnceWith(error, input);
     expect(
-      await createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }), {
-        readRating: vi.fn().mockRejectedValue(error),
-      }).imdb(input),
+      await Effect.runPromise(
+        createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }), {
+          readRating: vi.fn().mockRejectedValue(error),
+        }).imdb(input),
+      ),
     ).toMatchObject({ ratingUnavailable: true });
   });
   it.each(['javascript:alert(1)', 'nm0000123', 42, 'tt123'])(
@@ -72,8 +81,10 @@ describe('catalog IMDb service', () => {
     async (imdb_id) => {
       const readRating = vi.fn();
       await expect(
-        createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
-          input,
+        Effect.runPromise(
+          createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
+            input,
+          ),
         ),
       ).rejects.toThrow();
       expect(readRating).not.toHaveBeenCalled();
@@ -81,7 +92,11 @@ describe('catalog IMDb service', () => {
   );
   it('propagates upstream mapping outages', async () => {
     await expect(
-      createCatalogImdbService(vi.fn().mockRejectedValue(new Error('mapping outage'))).imdb(input),
+      Effect.runPromise(
+        createCatalogImdbService(vi.fn().mockRejectedValue(new Error('mapping outage'))).imdb(
+          input,
+        ),
+      ),
     ).rejects.toThrow('mapping outage');
   });
 });

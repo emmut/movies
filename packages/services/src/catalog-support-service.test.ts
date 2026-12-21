@@ -1,4 +1,5 @@
 import { createCatalogSupportService } from '@movies/services/catalog-support-service';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 const input = { id: 42, type: 'movie', region: 'SE' } as const;
@@ -14,7 +15,9 @@ describe('catalog supporting service', () => {
       const fetcher = vi
         .fn()
         .mockResolvedValue({ results: [{ key: 'AbCdEfGhI_1', type: 'Trailer', site: 'YouTube' }] });
-      expect(await createCatalogSupportService(fetcher).trailer({ id: 42, type })).toEqual({
+      expect(
+        await Effect.runPromise(createCatalogSupportService(fetcher).trailer({ id: 42, type })),
+      ).toEqual({
         key: 'AbCdEfGhI_1',
       });
       expect(fetcher).toHaveBeenCalledWith(`/${type}/42/videos`);
@@ -26,8 +29,8 @@ describe('catalog supporting service', () => {
       .mockResolvedValueOnce({ results: [] })
       .mockRejectedValueOnce(new Error('outage'));
     const service = createCatalogSupportService(fetcher);
-    expect(await service.trailer(input)).toBeNull();
-    await expect(service.trailer(input)).rejects.toThrow('outage');
+    expect(await Effect.runPromise(service.trailer(input))).toBeNull();
+    await expect(Effect.runPromise(service.trailer(input))).rejects.toThrow('outage');
   });
   it('normalizes all five provider groups for exactly the requested region', async () => {
     const fetcher = vi.fn().mockResolvedValue({
@@ -43,7 +46,7 @@ describe('catalog supporting service', () => {
         US: { flatrate: [{ ...provider, provider_name: 'Different service' }] },
       },
     });
-    const groups = await createCatalogSupportService(fetcher).providers(input);
+    const groups = await Effect.runPromise(createCatalogSupportService(fetcher).providers(input));
     const expected = [
       { id: 8, name: 'Test service', logoUrl: 'https://image.tmdb.org/t/p/w92/logo.png' },
     ];
@@ -61,7 +64,9 @@ describe('catalog supporting service', () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue({ results: { SE: { free: [{ ...provider, logo_path: null }] } } });
-    expect(await createCatalogSupportService(fetcher).providers(input)).toMatchObject({
+    expect(
+      await Effect.runPromise(createCatalogSupportService(fetcher).providers(input)),
+    ).toMatchObject({
       free: [{ id: 8, name: 'Test service', logoUrl: null }],
       streaming: [],
       rent: [],
@@ -70,7 +75,11 @@ describe('catalog supporting service', () => {
   });
   it('handles missing regions without fabricating availability', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: {} });
-    expect(await createCatalogSupportService(fetcher).providers({ ...input, type: 'tv' })).toEqual({
+    expect(
+      await Effect.runPromise(
+        createCatalogSupportService(fetcher).providers({ ...input, type: 'tv' }),
+      ),
+    ).toEqual({
       link: 'https://www.themoviedb.org/tv/42/watch',
       free: [],
       ads: [],
@@ -83,18 +92,18 @@ describe('catalog supporting service', () => {
     'falls back for missing/unsafe provider URL %s',
     async (link) => {
       const fetcher = vi.fn().mockResolvedValue({ results: { SE: { link } } });
-      expect((await createCatalogSupportService(fetcher).providers(input)).link).toBe(
-        'https://www.themoviedb.org/movie/42/watch',
-      );
+      expect(
+        (await Effect.runPromise(createCatalogSupportService(fetcher).providers(input))).link,
+      ).toBe('https://www.themoviedb.org/movie/42/watch');
     },
   );
   it('accepts an ordinary HTTP provider link', async () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue({ results: { SE: { link: 'http://example.com/watch' } } });
-    expect((await createCatalogSupportService(fetcher).providers(input)).link).toBe(
-      'http://example.com/watch',
-    );
+    expect(
+      (await Effect.runPromise(createCatalogSupportService(fetcher).providers(input))).link,
+    ).toBe('http://example.com/watch');
   });
   it.each(['similar', 'recommendations'] as const)(
     'loads %s with movie/TV type and region-aware transport',
@@ -103,12 +112,14 @@ describe('catalog supporting service', () => {
         results: [{ id: 7, name: 'Another show', first_air_date: '2025', vote_average: 8.2 }],
       });
       expect(
-        await createCatalogSupportService(fetcher).related({
-          ...input,
-          type: 'tv',
-          kind,
-          region: 'US',
-        }),
+        await Effect.runPromise(
+          createCatalogSupportService(fetcher).related({
+            ...input,
+            type: 'tv',
+            kind,
+            region: 'US',
+          }),
+        ),
       ).toEqual([
         {
           id: 7,
@@ -134,7 +145,7 @@ describe('catalog supporting service', () => {
       })
       .mockResolvedValueOnce({ results: [] });
     const service = createCatalogSupportService(fetcher);
-    expect(await service.related({ ...input, kind: 'similar' })).toEqual([
+    expect(await Effect.runPromise(service.related({ ...input, kind: 'similar' }))).toEqual([
       {
         id: 2,
         type: 'movie',
@@ -154,13 +165,15 @@ describe('catalog supporting service', () => {
         backdropUrl: null,
       },
     ]);
-    expect(await service.related({ ...input, kind: 'similar' })).toEqual([]);
+    expect(await Effect.runPromise(service.related({ ...input, kind: 'similar' }))).toEqual([]);
   });
   it('rejects malformed supporting payloads instead of returning false empty states', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: 'invalid' });
     const service = createCatalogSupportService(fetcher);
-    await expect(service.trailer(input)).rejects.toThrow();
-    await expect(service.providers(input)).rejects.toThrow();
-    await expect(service.related({ ...input, kind: 'similar' })).rejects.toThrow();
+    await expect(Effect.runPromise(service.trailer(input))).rejects.toThrow();
+    await expect(Effect.runPromise(service.providers(input))).rejects.toThrow();
+    await expect(
+      Effect.runPromise(service.related({ ...input, kind: 'similar' })),
+    ).rejects.toThrow();
   });
 });

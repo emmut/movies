@@ -3,6 +3,7 @@ import { ListItemNotFoundError } from '@movies/db/list-item-order';
 import type { Database } from '@movies/services/database';
 import { createSystemListService } from '@movies/services/system-list-service';
 import { sql } from 'drizzle-orm';
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const mocks = vi.hoisted(() => ({
@@ -54,9 +55,11 @@ describe('system list host service', () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue({ id: 42, title: 'Movie', poster_path: null, vote_average: 8 });
-    const result = await createSystemListService(database, fetcher, vi.fn()).page(
-      'owner',
-      systemListPageInput.parse({ listType: 'watchlist' }),
+    const result = await Effect.runPromise(
+      createSystemListService(database, fetcher, vi.fn()).page(
+        'owner',
+        systemListPageInput.parse({ listType: 'watchlist' }),
+      ),
     );
     expect(result).toMatchObject({
       counts: { movie: 1, tv: 3 },
@@ -82,7 +85,9 @@ describe('system list host service', () => {
       region: 'NO',
       page: 7,
     });
-    await createSystemListService(database, fetcher, vi.fn()).page('owner', input);
+    await Effect.runPromise(
+      createSystemListService(database, fetcher, vi.fn()).page('owner', input),
+    );
     expect(mocks.store.pageRows.mock.calls[0].slice(0, 5)).toEqual([
       'owner',
       'watched',
@@ -101,21 +106,24 @@ describe('system list host service', () => {
   it.each([{ id: 43, title: 'Wrong record' }, { id: 42, vote_average: 12 }, null])(
     'counts failed/malformed hydration separately from empty lists: %j',
     async (raw) => {
-      const result = await createSystemListService(
-        database,
-        vi.fn().mockResolvedValue(raw),
-        vi.fn(),
-      ).page('owner', systemListPageInput.parse({ listType: 'watchlist' }));
+      const result = await Effect.runPromise(
+        createSystemListService(database, vi.fn().mockResolvedValue(raw), vi.fn()).page(
+          'owner',
+          systemListPageInput.parse({ listType: 'watchlist' }),
+        ),
+      );
       expect(result.items).toEqual([]);
       expect(result.totalItems).toBe(1);
       expect(result.unavailableItems).toBe(1);
     },
   );
   it('reads both independent system-list memberships', async () => {
-    const result = await createSystemListService(database, vi.fn(), vi.fn()).memberships('owner', {
-      resourceId: 42,
-      resourceType: 'tv',
-    });
+    const result = await Effect.runPromise(
+      createSystemListService(database, vi.fn(), vi.fn()).memberships('owner', {
+        resourceId: 42,
+        resourceType: 'tv',
+      }),
+    );
     expect(result).toEqual({ inWatchlist: true, watched: false });
     expect(mocks.store.membership).toHaveBeenCalledWith('owner', 'watched', 42, 'tv');
   });
@@ -124,7 +132,7 @@ describe('system list host service', () => {
     const report = vi.fn();
     const input = { listType: 'watched', resourceType: 'tv', resourceId: 42 } as const;
     const service = createSystemListService(database, fetcher, report);
-    expect(await service.toggle('owner', input)).toEqual({ action: 'added' });
+    expect(await Effect.runPromise(service.toggle('owner', input))).toEqual({ action: 'added' });
     expect(mocks.store.toggleSystemListRow).toHaveBeenCalledWith('owner', 'watched', 42, 'tv');
     expect(mocks.sync).toHaveBeenCalledWith(database, expect.any(Object), {
       mediaType: 'tv',
@@ -142,7 +150,7 @@ describe('system list host service', () => {
       '/tv/42/watch/providers',
     ]);
     mocks.sync.mockRejectedValueOnce(new Error('upstream down'));
-    expect(await service.toggle('owner', input)).toEqual({ action: 'added' });
+    expect(await Effect.runPromise(service.toggle('owner', input))).toEqual({ action: 'added' });
     expect(report).toHaveBeenCalledWith(expect.any(Error), input);
   });
   it.each(['removed', 'unchanged'])(
@@ -150,11 +158,13 @@ describe('system list host service', () => {
     async (action) => {
       mocks.store.toggleSystemListRow.mockResolvedValue(action);
       expect(
-        await createSystemListService(database, vi.fn(), vi.fn()).toggle('owner', {
-          listType: 'watchlist',
-          resourceId: 42,
-          resourceType: 'movie',
-        }),
+        await Effect.runPromise(
+          createSystemListService(database, vi.fn(), vi.fn()).toggle('owner', {
+            listType: 'watchlist',
+            resourceId: 42,
+            resourceType: 'movie',
+          }),
+        ),
       ).toEqual({ action });
       expect(mocks.sync).not.toHaveBeenCalled();
     },
@@ -162,12 +172,14 @@ describe('system list host service', () => {
   it('passes the list/media ownership scope to ordering and distinguishes not-found from outages', async () => {
     const service = createSystemListService(database, vi.fn(), vi.fn());
     const input = { listType: 'watchlist', resourceType: 'movie', itemId, position: 20 } as const;
-    expect(await service.move('owner', input)).toEqual({ success: true });
+    expect(await Effect.runPromise(service.move('owner', input))).toEqual({ success: true });
     expect(mocks.move).toHaveBeenCalledWith('owner', input);
     mocks.move.mockRejectedValueOnce(new ListItemNotFoundError());
-    await expect(service.move('other', input)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(Effect.runPromise(service.move('other', input))).rejects.toMatchObject({
+      _tag: 'NotFound',
+    });
     mocks.move.mockRejectedValueOnce(new Error('database down'));
-    await expect(service.move('owner', input)).rejects.toThrow('database down');
+    await expect(Effect.runPromise(service.move('owner', input))).rejects.toThrow('database down');
   });
   it('returns the same saved-provider choices as the web list filter', async () => {
     mocks.providers.mockResolvedValue([8]);
@@ -178,24 +190,39 @@ describe('system list host service', () => {
       ],
     });
     expect(
-      await createSystemListService(database, fetcher, vi.fn()).options('owner', { region: 'NO' }),
+      await Effect.runPromise(
+        createSystemListService(database, fetcher, vi.fn()).options('owner', { region: 'NO' }),
+      ),
     ).toEqual([{ id: 8, name: 'Netflix', logoUrl: null }]);
     expect(mocks.providers).toHaveBeenCalledWith('owner');
   });
   it('fails explicitly when private storage is unavailable', async () => {
     const service = createSystemListService(undefined, vi.fn(), vi.fn());
     await expect(
-      service.page('owner', systemListPageInput.parse({ listType: 'watchlist' })),
+      Effect.runPromise(
+        service.page('owner', systemListPageInput.parse({ listType: 'watchlist' })),
+      ),
     ).rejects.toThrow('DATABASE_URL');
     await expect(
-      service.toggle('owner', { listType: 'watchlist', resourceId: 42, resourceType: 'movie' }),
+      Effect.runPromise(
+        service.toggle('owner', { listType: 'watchlist', resourceId: 42, resourceType: 'movie' }),
+      ),
     ).rejects.toThrow('DATABASE_URL');
     await expect(
-      service.memberships('owner', { resourceId: 42, resourceType: 'movie' }),
+      Effect.runPromise(service.memberships('owner', { resourceId: 42, resourceType: 'movie' })),
     ).rejects.toThrow('DATABASE_URL');
-    await expect(service.options('owner', { region: 'SE' })).rejects.toThrow('DATABASE_URL');
+    await expect(Effect.runPromise(service.options('owner', { region: 'SE' }))).rejects.toThrow(
+      'DATABASE_URL',
+    );
     await expect(
-      service.move('owner', { listType: 'watchlist', resourceType: 'movie', itemId, position: 0 }),
+      Effect.runPromise(
+        service.move('owner', {
+          listType: 'watchlist',
+          resourceType: 'movie',
+          itemId,
+          position: 0,
+        }),
+      ),
     ).rejects.toThrow('DATABASE_URL');
   });
 });

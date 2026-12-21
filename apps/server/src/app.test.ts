@@ -1,9 +1,14 @@
+import { OperationError } from '@movies/api/effect-errors';
 import { createApp } from '@server/app';
 import { createTestClient, mockServices } from '@server/test-services';
+import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
-  const home = { list: vi.fn().mockResolvedValue([]), trending: vi.fn().mockResolvedValue([]) };
+  const home = {
+    list: vi.fn().mockReturnValue(Effect.succeed([])),
+    trending: vi.fn().mockReturnValue(Effect.succeed([])),
+  };
   const catalog = {
     ...mockServices().catalog,
     extras: vi.fn(),
@@ -63,7 +68,10 @@ describe('homepage RPC transport', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:8081');
   });
   it('allows a LAN browser preview in development without hardcoding its IP', async () => {
-    const home = { list: vi.fn().mockResolvedValue([]), trending: vi.fn().mockResolvedValue([]) };
+    const home = {
+      list: vi.fn().mockReturnValue(Effect.succeed([])),
+      trending: vi.fn().mockReturnValue(Effect.succeed([])),
+    };
     const app = createApp(mockServices({ home }));
     const origin = 'http://192.168.1.78:8081';
     const response = await app.request('/rpc/home/list', {
@@ -110,11 +118,13 @@ describe('homepage RPC transport', () => {
   });
   it('does not expose service errors or accept malformed service output', async () => {
     const { client, home } = setup();
-    home.list.mockRejectedValueOnce(new Error('secret upstream detail'));
+    home.list.mockReturnValueOnce(
+      Effect.fail(new OperationError({ cause: new Error('secret upstream detail') })),
+    );
     await expect(client.home.list({ category: 'popular-tv' })).rejects.toThrow(
       'Internal server error',
     );
-    home.list.mockResolvedValueOnce([{ id: -1 }]);
+    home.list.mockReturnValueOnce(Effect.succeed([{ id: -1 }]));
     await expect(client.home.list({ category: 'popular-tv' })).rejects.toThrow();
   });
 });

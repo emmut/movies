@@ -1,6 +1,8 @@
+import type { Effect } from 'effect';
 import { z } from 'zod';
 
 import { catalogTitleInput } from './catalog-support';
+import type { ApiFailure } from './effect-errors';
 import { imdbIdSchema } from './imdb';
 import { episodeSchema, productionCompanySchema, seasonSummarySchema, pdpEntityInput } from './pdp';
 import type { PersonInput } from './person';
@@ -194,18 +196,30 @@ export const personTvCreditsSchema = z.object({
 type ResourceInput = z.infer<typeof pdpEntityInput>;
 
 export type CatalogMetadataService = {
-  movieDetails(input: ResourceInput): Promise<z.infer<typeof movieMetadataSchema>>;
-  tvDetails(input: ResourceInput): Promise<z.infer<typeof tvMetadataSchema>>;
-  movieCredits(input: ResourceInput): Promise<z.infer<typeof movieCreditMetadataSchema>>;
-  tvCredits(input: ResourceInput): Promise<z.infer<typeof tvCreditMetadataSchema>>;
-  aggregateCredits(input: ResourceInput): Promise<z.infer<typeof aggregateCreditMetadataSchema>>;
+  movieDetails(
+    input: ResourceInput,
+  ): Effect.Effect<z.infer<typeof movieMetadataSchema>, ApiFailure>;
+  tvDetails(input: ResourceInput): Effect.Effect<z.infer<typeof tvMetadataSchema>, ApiFailure>;
+  movieCredits(
+    input: ResourceInput,
+  ): Effect.Effect<z.infer<typeof movieCreditMetadataSchema>, ApiFailure>;
+  tvCredits(
+    input: ResourceInput,
+  ): Effect.Effect<z.infer<typeof tvCreditMetadataSchema>, ApiFailure>;
+  aggregateCredits(
+    input: ResourceInput,
+  ): Effect.Effect<z.infer<typeof aggregateCreditMetadataSchema>, ApiFailure>;
   availability(
     input: z.infer<typeof catalogTitleInput>,
-  ): Promise<z.infer<typeof availabilitySchema>>;
-  externalIds(input: z.infer<typeof catalogTitleInput>): Promise<z.infer<typeof externalIdsSchema>>;
+  ): Effect.Effect<z.infer<typeof availabilitySchema>, ApiFailure>;
+  externalIds(
+    input: z.infer<typeof catalogTitleInput>,
+  ): Effect.Effect<z.infer<typeof externalIdsSchema>, ApiFailure>;
 };
 export type PersonMetadataService = {
-  profile(input: PersonInput): Promise<z.infer<typeof personMetadataSchema>>;
-  movieCredits(input: PersonInput): Promise<z.infer<typeof personMovieCreditsSchema>>;
-  tvCredits(input: PersonInput): Promise<z.infer<typeof personTvCreditsSchema>>;
+  profile(input: PersonInput): Effect.Effect<z.infer<typeof personMetadataSchema>, ApiFailure>;
+  movieCredits(
+    input: PersonInput,
+  ): Effect.Effect<z.infer<typeof personMovieCreditsSchema>, ApiFailure>;
+  tvCredits(input: PersonInput): Effect.Effect<z.infer<typeof personTvCreditsSchema>, ApiFailure>;
 };

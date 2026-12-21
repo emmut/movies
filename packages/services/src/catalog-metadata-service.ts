@@ -17,25 +17,25 @@ import { createResourceReader } from './resource-reader';
 export function createCatalogMetadataService(fetchTmdb: TmdbFetch): CatalogMetadataService {
   const resource = createResourceReader(fetchTmdb);
   return {
-    async movieDetails({ id }) {
+    movieDetails({ id }) {
       return resource(`/movie/${id}`, movieMetadataSchema, id);
     },
-    async tvDetails({ id }) {
+    tvDetails({ id }) {
       return resource(`/tv/${id}`, tvMetadataSchema, id);
     },
-    async movieCredits({ id }) {
+    movieCredits({ id }) {
       return resource(`/movie/${id}/credits`, movieCreditMetadataSchema, id);
     },
-    async tvCredits({ id }) {
+    tvCredits({ id }) {
       return resource(`/tv/${id}/credits`, tvCreditMetadataSchema, id);
     },
-    async aggregateCredits({ id }) {
+    aggregateCredits({ id }) {
       return resource(`/tv/${id}/aggregate_credits`, aggregateCreditMetadataSchema, id);
     },
-    async availability({ id, type }) {
+    availability({ id, type }) {
       return resource(`/${type}/${id}/watch/providers`, availabilitySchema, id);
     },
-    async externalIds({ id, type }) {
+    externalIds({ id, type }) {
       return resource(`/${type}/${id}/external_ids`, externalIdsSchema, id);
     },
   };

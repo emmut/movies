@@ -6,6 +6,7 @@ import {
   type TvContentRatingsResponse,
 } from '@movies/api/certifications';
 import 'server-only';
+import { fromSync, OperationError, type ApiFailure } from '@movies/api/effect-errors';
 import {
   movieMetadataSchema,
   tvMetadataSchema,
@@ -13,7 +14,7 @@ import {
   titleRuntimeSchema,
 } from '@movies/api/metadata';
 import type { CatalogService } from '@movies/api/router';
-import { TmdbRequestError, type TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { createCatalogCreditsService } from '@movies/services/catalog-credits-service';
 import {
   createCatalogImdbService,
@@ -27,10 +28,11 @@ import {
   createWatchLinksService,
   type WikidataClaimsReader,
 } from '@movies/services/watch-links-service';
-import { ORPCError } from '@orpc/server';
+import { Effect } from 'effect';
 import { z } from 'zod';
 
 import { createCatalogMetadataService } from './catalog-metadata-service';
+import { createTmdbReader, mapTmdbNotFound } from './tmdb-reader';
 
 const text = z
   .string()
@@ -63,64 +65,65 @@ const detailsSchema = titleMetadataSchema
     networks: z.array(z.object({ name: z.string() })).default([]),
   });
 
-async function readCertification(fetchTmdb: TmdbFetch, { id, type, region }: CatalogDetailInput) {
-  if (type === 'movie') {
-    const data = await fetchTmdb<MovieReleaseDatesResponse>(`/movie/${id}/release_dates`);
-    return pickMovieCertification(data.results, region);
-  }
-  const data = await fetchTmdb<TvContentRatingsResponse>(`/tv/${id}/content_ratings`);
-  return pickTvCertification(data.results, region);
-}
-
-async function certification(fetchTmdb: TmdbFetch, input: CatalogDetailInput) {
-  try {
-    return await readCertification(fetchTmdb, input);
-  } catch (error) {
-    console.error('Could not load title certification', { ...input, error });
-    return null;
-  }
-}
-
-async function loadDetails(fetchTmdb: TmdbFetch, { id, type }: CatalogDetailInput) {
-  try {
-    const data = await fetchTmdb<unknown>(`/${type}/${id}`);
-    const details = detailsSchema.parse(data);
-    if (details.id !== id) {
-      throw new Error('Upstream title identifier mismatch');
-    }
-    const title = type === 'movie' ? details.title : details.name;
-    if (!title.trim()) {
-      throw new Error('Upstream title is missing');
-    }
-    return details;
-  } catch (error) {
-    if (error instanceof TmdbRequestError && error.status === 404) {
-      throw new ORPCError('NOT_FOUND', { message: 'Title not found' });
-    }
-    throw error;
-  }
-}
-
 export function createCatalogService(
   fetchTmdb: TmdbFetch,
   imdbOptions: CatalogImdbOptions & { readWikidataClaims?: WikidataClaimsReader } = {},
 ): CatalogService {
+  const tmdb = createTmdbReader(fetchTmdb);
+
+  const readCertification = Effect.fn('Catalog.certification')(function* ({
+    id,
+    type,
+    region,
+  }: CatalogDetailInput) {
+    if (type === 'movie') {
+      const data = yield* tmdb.request<MovieReleaseDatesResponse>(`/movie/${id}/release_dates`);
+      return yield* fromSync(() => pickMovieCertification(data.results, region));
+    }
+    const data = yield* tmdb.request<TvContentRatingsResponse>(`/tv/${id}/content_ratings`);
+    return yield* fromSync(() => pickTvCertification(data.results, region));
+  });
+
+  const loadDetails = Effect.fnUntraced(function* ({ id, type }: CatalogDetailInput) {
+    const details = yield* tmdb
+      .read(detailsSchema, `/${type}/${id}`)
+      .pipe(Effect.mapError((error) => mapTmdbNotFound(error, 'Title not found')));
+    if (details.id !== id) {
+      return yield* new OperationError({ cause: new Error('Upstream title identifier mismatch') });
+    }
+    const title = type === 'movie' ? details.title : details.name;
+    if (!title.trim()) {
+      return yield* new OperationError({ cause: new Error('Upstream title is missing') });
+    }
+    return details;
+  });
+
   return {
     ...createCatalogMetadataService(fetchTmdb),
     ...createCatalogSupportService(fetchTmdb),
-    certification(input) {
-      return readCertification(fetchTmdb, input);
-    },
+    certification: readCertification,
     ...createWatchLinksService(fetchTmdb, undefined, imdbOptions.readWikidataClaims),
     ...createCatalogPdpService(fetchTmdb),
     ...createCatalogCreditsService(fetchTmdb),
     ...createCatalogImdbService(fetchTmdb, imdbOptions),
     ...createCatalogReviewsService(fetchTmdb),
-    async details(input): Promise<CatalogDetail> {
-      const [item, rating] = await Promise.all([
-        loadDetails(fetchTmdb, input),
-        certification(fetchTmdb, input),
-      ]);
+    details: Effect.fn('Catalog.details')(function* (
+      input: CatalogDetailInput,
+    ): Effect.fn.Return<CatalogDetail, ApiFailure> {
+      const [item, rating] = yield* Effect.all(
+        [
+          loadDetails(input),
+          readCertification(input).pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() => {
+                console.error('Could not load title certification', { ...input, error: cause });
+                return null;
+              }),
+            ),
+          ),
+        ],
+        { concurrency: 'unbounded' },
+      );
       const common = {
         id: item.id,
         title: input.type === 'movie' ? item.title : item.name,
@@ -165,6 +168,6 @@ export function createCatalogService(
           profileUrl: tmdbImageUrl(person.profile_path, 'w185'),
         })),
       };
-    },
+    }),
   };
 }

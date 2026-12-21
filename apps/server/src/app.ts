@@ -1,4 +1,5 @@
 import 'server-only';
+import { createApiRuntime } from '@movies/api/effect-services';
 import { appRouter, type AppServices, type AppContext } from '@movies/api/router';
 import { AUTH_NOT_CONFIGURED } from '@movies/api/session';
 import type { Auth } from '@movies/auth';
@@ -29,6 +30,7 @@ export function createApp(services: AppServices, options: AppOptions = {}) {
   for (const use of middleware) {
     app.use(use);
   }
+  const runtime = createApiRuntime(services);
   const handler = new RPCHandler(appRouter);
   const corsOrigin = origin ?? localOrigin;
   app.use(
@@ -72,7 +74,7 @@ export function createApp(services: AppServices, options: AppOptions = {}) {
   app.on('POST', '/rpc/*', async (c) => {
     const result = await handler.handle(c.req.raw, {
       prefix: '/rpc',
-      context: createContext(services, c.req.raw.headers, auth, onMutation),
+      context: createContext(runtime, c.req.raw.headers, auth, onMutation),
     });
     return result.matched ? result.response : c.notFound();
   });
