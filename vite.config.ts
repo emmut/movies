@@ -31,6 +31,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
     jsPlugins: [
       'eslint-plugin-better-tailwindcss',
+      { name: 'readability', specifier: './scripts/lint/readability.mjs' },
       { name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' },
     ],
     ignorePatterns: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts'],
@@ -42,6 +43,8 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'no-nested-ternary': 'warn',
+      'readability/no-dense-logical-expression': 'warn',
       'better-tailwindcss/no-conflicting-classes': [
         'error',
         { entryPoint: './apps/web/src/app/globals.css' },
