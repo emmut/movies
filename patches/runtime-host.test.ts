@@ -4,10 +4,9 @@ import { cacheEventHeaders } from '@movies/auth/cache-events';
 import { createAuthenticatedFetch } from '@native/lib/auth-transport';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { createApp } from '@server/app';
 import { createCacheInvalidator } from '@server/cache-invalidation';
 import { mockAuth, testSession } from '@server/test-auth';
-import { mockServices } from '@server/test-services';
+import { createTestApp, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { revalidateTag } from 'next/cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -55,7 +54,7 @@ beforeEach(() => {
         : invalidate(new Request(url, init)),
     onError: deliveryError,
   });
-  const app = createApp(services, { auth, onMutation: callback });
+  const app = createTestApp(services, { auth, onMutation: callback });
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     requests.push(request.clone());

@@ -5,8 +5,7 @@ import {
   type CatalogRelatedInput,
   type CatalogTitleInput,
 } from '@movies/api/catalog-support';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { CatalogService } from '@movies/api/effect-services';
 import {
   publicWebUrl,
   tmdbCardSchema,
@@ -16,7 +15,7 @@ import {
 import { Effect } from 'effect';
 import { z } from 'zod';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 const videosSchema = z.object({
   results: z.array(z.object({ key: z.string(), site: z.string(), type: z.string() })),
@@ -50,10 +49,8 @@ function providerCard(item: z.infer<typeof providerSchema>) {
   };
 }
 
-export function createCatalogSupportService(
-  fetchTmdb: TmdbFetch,
-): Pick<CatalogService, 'trailer' | 'providers' | 'related'> {
-  const tmdb = createTmdbReader(fetchTmdb);
+export const catalogSupport = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   return {
     trailer: Effect.fn('Catalog.trailer')(function* ({ id, type }: CatalogTitleInput) {
       const data = yield* tmdb.read(videosSchema, `/${type}/${id}/videos`);
@@ -84,5 +81,5 @@ export function createCatalogSupportService(
       });
       return data.results.map((item) => toMediaCard(item, type));
     }),
-  };
-}
+  } satisfies Pick<CatalogService, 'trailer' | 'providers' | 'related'>;
+});

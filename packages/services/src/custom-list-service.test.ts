@@ -1,7 +1,26 @@
+import { CustomLists } from '@movies/api/effect-services';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { CustomListNotFoundError, CustomListConflictError } from '@movies/db/custom-lists';
-import { createCustomListService } from '@movies/services/custom-list-service';
-import { Effect } from 'effect';
+import { customListsLayer } from '@movies/services/custom-list-service';
+import { Database } from '@movies/services/database';
+import { testLogger, tmdbFixture } from '@movies/services/test-layers';
+import { TmdbTitleSource } from '@movies/services/title-source';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Effect, Layer } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+
+function customListsFixture(db: NodePgDatabase | undefined, fetcher: TmdbFetch) {
+  return tmdbFixture(
+    CustomLists.pipe(
+      Effect.provide(
+        customListsLayer.pipe(
+          Layer.provide([Layer.succeed(Database, { db }), TmdbTitleSource.layer]),
+        ),
+      ),
+    ),
+    fetcher,
+  );
+}
 
 const store = vi.hoisted(() => ({
   index: vi.fn(),
@@ -56,8 +75,7 @@ function setup() {
       vote_average: 8,
     };
   });
-  const report = vi.fn();
-  return { fetcher, report, service: createCustomListService({} as never, fetcher, report) };
+  return { fetcher, service: customListsFixture({} as never, fetcher) };
 }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -128,15 +146,23 @@ describe('custom list host service', () => {
     expect(store.pageRows).toHaveBeenCalledWith('owner', id, 1, { providerIds: [8], region: 'NO' });
   });
   it('keeps a committed title add successful when optional cache write-through fails', async () => {
-    const { service, report } = setup();
+    const { service } = setup();
+    const report = vi.fn();
     sync.mockRejectedValue(new Error('TMDB unavailable'));
     expect(
       await Effect.runPromise(
-        service.add('owner', { listId: id, resourceId: 1, resourceType: 'movie' }),
+        service
+          .add('owner', { listId: id, resourceId: 1, resourceType: 'movie' })
+          .pipe(Effect.provide(testLogger(report))),
       ),
     ).toEqual({ success: true });
     expect(store.add).toHaveBeenCalledWith('owner', id, 1, 'movie');
-    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: 'Could not sync custom-list title',
+        annotations: expect.objectContaining({ resourceType: 'movie', resourceId: 1 }),
+      }),
+    );
   });
   it('never attempts title-cache sync for a person and maps duplicate adds to CONFLICT', async () => {
     const { service } = setup();
@@ -172,8 +198,8 @@ describe('custom list host service', () => {
     expect(store.move).toHaveBeenCalledWith('owner', id, 3);
   });
   it('does not present an unavailable database as an empty list', async () => {
-    const { fetcher, report } = setup();
-    const service = createCustomListService(undefined, fetcher, report);
+    const { fetcher } = setup();
+    const service = customListsFixture(undefined, fetcher);
     await expect(Effect.runPromise(service.index('owner', { page: 1 }))).rejects.toThrow(
       'DATABASE_URL',
     );

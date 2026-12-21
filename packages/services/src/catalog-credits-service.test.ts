@@ -1,4 +1,5 @@
-import { createCatalogCreditsService } from '@movies/services/catalog-credits-service';
+import { catalogCredits } from '@movies/services/catalog-credits-service';
+import { tmdbFixture } from '@movies/services/test-layers';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -16,7 +17,7 @@ describe('catalog credits service', () => {
         crew: [],
       });
       const result = await Effect.runPromise(
-        createCatalogCreditsService(fetcher).credits({ id: 42, type }),
+        tmdbFixture(catalogCredits, fetcher).credits({ id: 42, type }),
       );
       expect(fetcher).toHaveBeenCalledWith(`/${type}/42/credits`);
       expect(result).toEqual({
@@ -43,7 +44,7 @@ describe('catalog credits service', () => {
       cast: [],
       crew: jobs.map((job) => ({ ...person, credit_id: job, job, profile_path: null })),
     });
-    const service = createCatalogCreditsService(fetcher);
+    const service = tmdbFixture(catalogCredits, fetcher);
     const result = await Effect.runPromise(service.credits({ id: 42, type: 'movie' }));
     expect(result.crew?.map((item) => item.role)).toEqual(jobs);
     expect(result.directors.map((item) => item.role)).toEqual(['Director']);
@@ -72,7 +73,7 @@ describe('catalog credits service', () => {
       .mockResolvedValueOnce({ cast: [], crew: [] })
       .mockResolvedValueOnce({ cast: 'invalid', crew: [] })
       .mockRejectedValueOnce(new Error('upstream failure'));
-    const service = createCatalogCreditsService(fetcher);
+    const service = tmdbFixture(catalogCredits, fetcher);
     expect(await Effect.runPromise(service.credits({ id: 42, type: 'movie' }))).toEqual({
       crew: [],
       cast: [],
@@ -102,7 +103,7 @@ it('uses series-wide aggregate roles and episode counts before billed fallback',
     ],
   });
   const result = await Effect.runPromise(
-    createCatalogCreditsService(fetcher).credits({ id: 42, type: 'tv' }),
+    tmdbFixture(catalogCredits, fetcher).credits({ id: 42, type: 'tv' }),
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher).toHaveBeenCalledWith('/tv/42/aggregate_credits');

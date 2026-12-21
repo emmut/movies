@@ -1,19 +1,29 @@
+import { Discovery, Person } from '@movies/api/effect-services';
+import { loadNetworkCatalog } from '@movies/api/network-catalog';
 import { TmdbRequestError } from '@movies/api/tmdb-fetch';
-import { createCatalogService } from '@movies/services/catalog-service';
-import { createDiscoveryService } from '@movies/services/discovery-service';
-import { createPersonService } from '@movies/services/person-service';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { NetworkCatalog } from '@movies/services/discovery-facets';
+import { discoveryLayer } from '@movies/services/discovery-service';
+import { personLayer } from '@movies/services/person-service';
+import { catalogFixture, tmdbFixture } from '@movies/services/test-layers';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
+import { Effect, Layer } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
   const upstream = vi.fn();
   const rating = vi.fn();
-  const app = createApp(
+  const app = createTestApp(
     mockServices({
-      catalog: createCatalogService(upstream, { readRating: rating }),
-      person: createPersonService(upstream),
-      discovery: createDiscoveryService(upstream),
+      catalog: catalogFixture(upstream, rating),
+      person: tmdbFixture(Person.pipe(Effect.provide(personLayer)), upstream),
+      discovery: tmdbFixture(
+        Discovery.pipe(
+          Effect.provide(
+            discoveryLayer.pipe(Layer.provide(NetworkCatalog.layer(loadNetworkCatalog))),
+          ),
+        ),
+        upstream,
+      ),
     }),
   );
   return { client: createTestClient(app), upstream, rating, app };

@@ -1,13 +1,12 @@
 import type { Auth } from '@movies/auth';
-import { createApp } from '@server/app';
 import { createTestAuth, mockAuth } from '@server/test-auth';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup(auth?: Pick<Auth, 'handler' | 'api'>) {
   const services = mockServices();
-  const app = createApp(services, { auth });
+  const app = createTestApp(services, { auth });
   const client = createTestClient(app, { Cookie: 'signed-test-cookie' });
   return { app, client };
 }
@@ -72,7 +71,7 @@ it('authenticates, authorizes and revokes through the local Better Auth instance
   });
   const services = mockServices();
   vi.mocked(services.preferences.region).mockReturnValue(Effect.succeed({ region: 'SE' }));
-  const app = createApp(services, { auth });
+  const app = createTestApp(services, { auth });
   const response = await app.request('/api/auth/sign-in/anonymous', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },

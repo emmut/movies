@@ -1,12 +1,11 @@
 import 'server-only';
-import { fromPromise } from '@movies/api/effect-errors';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { fromPromise, type OperationError } from '@movies/api/effect-errors';
+import type { CatalogService } from '@movies/api/effect-services';
 import { buildWikidataWatchLinks } from '@movies/api/wikidata-watch-links';
-import { Effect } from 'effect';
+import { Context, Effect, Layer } from 'effect';
 import { z } from 'zod';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 const externalIds = z.object({
   wikidata_id: z
@@ -18,7 +17,7 @@ const responseSchema = z.object({
   entities: z.record(z.string(), z.object({ claims: z.record(z.string(), z.unknown()) })),
 });
 
-export type WikidataClaimsReader = (itemId: string) => Promise<Record<string, unknown>>;
+type WikidataClaimsReader = (itemId: string) => Promise<Record<string, unknown>>;
 
 /** The host may cache successful JSON claims; failures always remain retryable. */
 export async function readWikidataClaims(itemId: string, fetchEntity: typeof fetch = fetch) {
@@ -45,12 +44,20 @@ export async function readWikidataClaims(itemId: string, fetchEntity: typeof fet
   return data.entities[itemId].claims;
 }
 
-export function createWatchLinksService(
-  fetchTmdb: TmdbFetch,
-  fetchEntity: typeof fetch = fetch,
-  readClaims: WikidataClaimsReader = (itemId) => readWikidataClaims(itemId, fetchEntity),
-): Pick<CatalogService, 'watchLinks'> {
-  const tmdb = createTmdbReader(fetchTmdb);
+export class Wikidata extends Context.Service<
+  Wikidata,
+  {
+    readClaims(itemId: string): Effect.Effect<Record<string, unknown>, OperationError>;
+  }
+>()('@movies/services/Wikidata') {
+  static layer(readClaims: WikidataClaimsReader) {
+    return Layer.succeed(Wikidata, { readClaims: (id) => fromPromise(() => readClaims(id)) });
+  }
+}
+
+export const watchLinks = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
+  const wikidata = yield* Wikidata;
   return {
     // Optional enhancement: a failure must never hide regional availability.
     watchLinks: Effect.fn('Catalog.watchLinks')(
@@ -62,10 +69,10 @@ export function createWatchLinksService(
         if (!itemId) {
           return [];
         }
-        const claims = yield* fromPromise(() => readClaims(itemId));
+        const claims = yield* wikidata.readClaims(itemId);
         return buildWikidataWatchLinks(claims, type);
       },
       Effect.orElseSucceed(() => []),
     ),
-  };
-}
+  } satisfies Pick<CatalogService, 'watchLinks'>;
+});

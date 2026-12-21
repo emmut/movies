@@ -1,4 +1,5 @@
 import 'server-only';
+import { Logger as EffectLogger } from 'effect';
 import type { MiddlewareHandler } from 'hono';
 import { pino, type Logger, type LoggerOptions } from 'pino';
 
@@ -25,6 +26,31 @@ export function createLogger(level: LoggerOptions['level'], pretty: boolean): Lo
       },
     },
   });
+}
+
+const pinoLevels = {
+  Fatal: 'fatal',
+  Error: 'error',
+  Warn: 'warn',
+  Info: 'info',
+  Debug: 'debug',
+  Trace: 'trace',
+} as const;
+
+export function effectLoggerLayer(logger: Logger) {
+  return EffectLogger.layer([
+    EffectLogger.make((options) => {
+      const { logLevel } = options;
+      if (logLevel === 'All' || logLevel === 'None') {
+        return;
+      }
+      const { message, annotations, cause } = EffectLogger.formatStructured.log(options);
+      logger[pinoLevels[logLevel]](
+        cause ? { ...annotations, cause } : annotations,
+        String(message),
+      );
+    }),
+  ]);
 }
 
 // Structured request logging. Level lives on the Logger passed in, so this

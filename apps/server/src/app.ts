@@ -1,6 +1,6 @@
 import 'server-only';
-import { createApiRuntime } from '@movies/api/effect-services';
-import { appRouter, type AppServices, type AppContext } from '@movies/api/router';
+import type { ApiRuntime } from '@movies/api/effect-services';
+import { appRouter, type AppContext } from '@movies/api/router';
 import { AUTH_NOT_CONFIGURED } from '@movies/api/session';
 import type { Auth } from '@movies/auth';
 import { AuthProxyMetadataError } from '@movies/auth/proxy';
@@ -24,13 +24,12 @@ type AppOptions = {
   onMutation?: AppContext['onMutation'];
 };
 
-export function createApp(services: AppServices, options: AppOptions = {}) {
+export function createApp(runtime: ApiRuntime, options: AppOptions = {}) {
   const { origin, middleware = [], auth, clientIp, authProxySecret, onMutation } = options;
   const app = new Hono();
   for (const use of middleware) {
     app.use(use);
   }
-  const runtime = createApiRuntime(services);
   const handler = new RPCHandler(appRouter);
   const corsOrigin = origin ?? localOrigin;
   app.use(

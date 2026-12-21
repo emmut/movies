@@ -2,7 +2,7 @@ import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { searchIndex } from '@movies/db/schema/search-index';
 import { CANDIDATE_LIMIT, FUZZY_QUERY_TIMEOUT_MS } from '@movies/db/search-index';
 import { createSearchIndexReader } from '@movies/db/search-index';
-import { createSearchService } from '@movies/services/search-service';
+import { searchFixture } from '@movies/services/test-layers';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Effect } from 'effect';
@@ -116,7 +116,7 @@ describe.skipIf(!process.env.SEARCH_TEST_DATABASE_URL)('PostgreSQL fuzzy search'
       }
       return { results: [], total_pages: 0, total_results: 0 };
     });
-    const service = createSearchService(fetcher as TmdbFetch, searchIndexFuzzy);
+    const service = searchFixture(fetcher as TmdbFetch, searchIndexFuzzy);
     expect(
       (await Effect.runPromise(service.list({ query: 'intersteller', type: 'all', page: 1 })))
         .items[0],

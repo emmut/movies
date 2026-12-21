@@ -1,8 +1,7 @@
 import { OperationError } from '@movies/api/effect-errors';
 import type { SessionUser } from '@movies/api/session';
-import { createApp } from '@server/app';
 import { mockAuth } from '@server/test-auth';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -33,7 +32,7 @@ function setup(signedIn = true) {
     options: vi.fn().mockReturnValue(Effect.succeed([])),
   };
   const auth = mockAuth(signedIn ? user : null);
-  const app = createApp(mockServices({ systemLists }), { auth });
+  const app = createTestApp(mockServices({ systemLists }), { auth });
   return { systemLists, app, client: createTestClient(app, { Cookie: 'test-session' }) };
 }
 

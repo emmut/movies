@@ -1,5 +1,4 @@
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -13,7 +12,7 @@ function setup() {
     details: vi.fn(),
     credits: vi.fn().mockReturnValue(Effect.succeed([])),
   };
-  const app = createApp(mockServices({ search, person }));
+  const app = createTestApp(mockServices({ search, person }));
   const client = createTestClient(app);
   return { search, person, app, client };
 }

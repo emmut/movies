@@ -1,4 +1,5 @@
-import { createCatalogReviewsService } from '@movies/services/catalog-reviews-service';
+import { catalogReviews } from '@movies/services/catalog-reviews-service';
+import { tmdbFixture } from '@movies/services/test-layers';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -19,7 +20,7 @@ describe('catalog reviews service', () => {
       const fetcher = vi.fn().mockResolvedValue(upstreamPage);
       expect(
         await Effect.runPromise(
-          createCatalogReviewsService(fetcher).reviews({ id: 42, type, page: 2 }),
+          tmdbFixture(catalogReviews, fetcher).reviews({ id: 42, type, page: 2 }),
         ),
       ).toEqual({
         page: 2,
@@ -48,7 +49,7 @@ describe('catalog reviews service', () => {
       results: [{ ...upstreamReview, id: 'id/with?#characters', author: '  ', author_details: {} }],
     });
     const result = await Effect.runPromise(
-      createCatalogReviewsService(fetcher).reviews({
+      tmdbFixture(catalogReviews, fetcher).reviews({
         id: 42,
         type: 'movie',
         page: 1,
@@ -67,7 +68,7 @@ describe('catalog reviews service', () => {
       .mockResolvedValueOnce({ ...upstreamPage, results: [] })
       .mockResolvedValueOnce(upstreamPage);
     const result = await Effect.runPromise(
-      createCatalogReviewsService(fetcher).reviews({
+      tmdbFixture(catalogReviews, fetcher).reviews({
         id: 42,
         type: 'tv',
         page: 500,
@@ -84,7 +85,7 @@ describe('catalog reviews service', () => {
     expect(
       (
         await Effect.runPromise(
-          createCatalogReviewsService(fetcher).reviews({ id: 42, type: 'movie', page: 500 }),
+          tmdbFixture(catalogReviews, fetcher).reviews({ id: 42, type: 'movie', page: 500 }),
         )
       ).totalPages,
     ).toBe(500);
@@ -93,7 +94,7 @@ describe('catalog reviews service', () => {
 
   it('reports a genuinely empty collection and reconciles high empty-page requests to page one', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
-    const service = createCatalogReviewsService(fetcher);
+    const service = tmdbFixture(catalogReviews, fetcher);
     expect(await Effect.runPromise(service.reviews({ id: 42, type: 'movie', page: 1 }))).toEqual({
       page: 1,
       reviews: [],
@@ -116,7 +117,7 @@ describe('catalog reviews service', () => {
       .mockRejectedValueOnce(new Error('private outage'))
       .mockResolvedValueOnce({ ...upstreamPage, results: [] })
       .mockRejectedValueOnce(new Error('last page failed'));
-    const service = createCatalogReviewsService(fetcher);
+    const service = tmdbFixture(catalogReviews, fetcher);
     await expect(
       Effect.runPromise(service.reviews({ id: 42, type: 'movie', page: 1 })),
     ).rejects.toThrow();

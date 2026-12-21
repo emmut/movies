@@ -1,13 +1,25 @@
 import 'server-only';
+import { fromPromise } from '@movies/api/effect-errors';
+import type { SearchSources } from '@movies/api/search-engine';
 import { createSearchIndexReader } from '@movies/db/search-index';
-import type { Database } from '@movies/services/database';
+import { Context, Effect, Layer } from 'effect';
 
-/** The host owns the connection; SQL, ranking and deadlines remain shared with web. */
-export function createFuzzySearch(database?: Database) {
-  if (!database) {
-    return async function noIndex() {
-      return [];
-    };
-  }
-  return createSearchIndexReader(database).searchIndexFuzzy;
+import { Database } from './database';
+
+export class FuzzySearch extends Context.Service<FuzzySearch, SearchSources['fuzzy']>()(
+  '@movies/services/FuzzySearch',
+) {
+  static readonly layer = Layer.effect(
+    FuzzySearch,
+    Effect.gen(function* () {
+      const { db } = yield* Database;
+      if (!db) {
+        return FuzzySearch.of(() => Effect.succeed([]));
+      }
+      const { searchIndexFuzzy } = createSearchIndexReader(db);
+      return FuzzySearch.of((query, options) =>
+        fromPromise(() => searchIndexFuzzy(query, options)),
+      );
+    }),
+  );
 }

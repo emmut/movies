@@ -1,8 +1,7 @@
 import { OperationError } from '@movies/api/effect-errors';
-import { createApiRuntime } from '@movies/api/effect-services';
 import { appRouter, type AppRouterClient } from '@movies/api/router';
 import { createRouterClient } from '@orpc/server';
-import { mockServices } from '@server/test-services';
+import { mockRuntime, mockServices } from '@server/test-services';
 import { Deferred, Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
@@ -20,7 +19,7 @@ const user = {
   isAnonymous: false,
 };
 const client = createRouterClient(appRouter, {
-  context: { runtime: createApiRuntime(services), session: Effect.succeed(user), onMutation },
+  context: { runtime: mockRuntime(services), session: Effect.succeed(user), onMutation },
 });
 
 beforeEach(() => {

@@ -1,16 +1,14 @@
 import 'server-only';
 import { discoveryChoice, type DiscoveryFacetInput } from '@movies/api/discover';
-import { fromPromise } from '@movies/api/effect-errors';
+import { fromPromise, type OperationError } from '@movies/api/effect-errors';
 import { loadNetworkCatalog, searchNetworkCatalog } from '@movies/api/network-catalog';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
-import { Effect } from 'effect';
+import { Context, Effect, Layer } from 'effect';
 import { z } from 'zod';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 type DiscoveryChoice = z.infer<typeof discoveryChoice>;
 
-const NETWORK_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 const SEARCH_MATCH_LIMIT = 20;
 const choicesPageSchema = z.object({ results: z.array(discoveryChoice) });
 
@@ -18,28 +16,22 @@ function placeholderChoice(kind: DiscoveryFacetInput['kind'], id: number): Disco
   return { id, name: `${kind[0].toUpperCase()}${kind.slice(1)} ${id}` };
 }
 
-/** A failed refresh is retried on the next search rather than cached as an empty catalogue. */
-export function createDiscoveryFacetService(
-  fetchTmdb: TmdbFetch,
-  loadNetworks = loadNetworkCatalog,
-) {
-  const tmdb = createTmdbReader(fetchTmdb);
-  let catalog: Promise<DiscoveryChoice[]> | undefined;
-  let expires = 0;
+type NetworkList = Awaited<ReturnType<typeof loadNetworkCatalog>>;
 
-  async function networks(): Promise<DiscoveryChoice[]> {
-    if (!catalog || Date.now() >= expires) {
-      expires = Date.now() + NETWORK_CATALOG_TTL_MS;
-      const pending = loadNetworks();
-      catalog = pending;
-      void pending.catch(() => {
-        if (catalog === pending) {
-          catalog = undefined;
-        }
-      });
-    }
-    return catalog;
+export class NetworkCatalog extends Context.Service<
+  NetworkCatalog,
+  {
+    readonly read: Effect.Effect<NetworkList, OperationError>;
   }
+>()('@movies/services/NetworkCatalog') {
+  static layer(loadCatalog: () => Promise<NetworkList>) {
+    return Layer.succeed(NetworkCatalog, { read: fromPromise(loadCatalog) });
+  }
+}
+
+export const discoveryFacets = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
+  const networks = yield* NetworkCatalog;
 
   /** Selected ids stay visible even when TMDB cannot describe them. */
   function selectedChoice(kind: DiscoveryFacetInput['kind'], id: number) {
@@ -54,7 +46,7 @@ export function createDiscoveryFacetService(
     query: string,
   ) {
     if (kind === 'network') {
-      const items = yield* fromPromise(networks);
+      const items = yield* networks.read;
       return searchNetworkCatalog(items, query);
     }
     const response = yield* tmdb.read(choicesPageSchema, `/search/${kind}`, {
@@ -74,4 +66,4 @@ export function createDiscoveryFacetService(
     const matches = yield* searchMatches(kind, query);
     return [...selected, ...matches.filter((item) => !selectedIds.includes(item.id))];
   });
-}
+});

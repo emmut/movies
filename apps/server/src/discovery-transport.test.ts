@@ -1,5 +1,4 @@
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -10,7 +9,7 @@ function setup() {
     options: vi.fn().mockReturnValue(Effect.succeed({ genres: [], providers: [], countries: [] })),
     facets: vi.fn().mockReturnValue(Effect.succeed([{ id: 49, name: 'HBO' }])),
   };
-  const app = createApp(mockServices({ discovery }));
+  const app = createTestApp(mockServices({ discovery }));
   const client = createTestClient(app);
   return { app, client, discovery };
 }

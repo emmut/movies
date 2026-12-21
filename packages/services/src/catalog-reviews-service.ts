@@ -1,10 +1,9 @@
 import 'server-only';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import type { CatalogService } from '@movies/api/effect-services';
 import { Effect } from 'effect';
 import { z } from 'zod';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 const upstreamSchema = z.object({
   results: z.array(
@@ -20,8 +19,8 @@ const upstreamSchema = z.object({
   total_results: z.number().int().nonnegative(),
 });
 
-export function createCatalogReviewsService(fetchTmdb: TmdbFetch): Pick<CatalogService, 'reviews'> {
-  const tmdb = createTmdbReader(fetchTmdb);
+export const catalogReviews = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   function load(type: 'movie' | 'tv', id: number, page: number) {
     return tmdb.read(upstreamSchema, `/${type}/${id}/reviews`, {
       searchParams: { page: String(page) },
@@ -49,5 +48,5 @@ export function createCatalogReviewsService(fetchTmdb: TmdbFetch): Pick<CatalogS
         })),
       };
     }),
-  };
-}
+  } satisfies Pick<CatalogService, 'reviews'>;
+});

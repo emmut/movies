@@ -1,4 +1,5 @@
-import { createCatalogSupportService } from '@movies/services/catalog-support-service';
+import { catalogSupport } from '@movies/services/catalog-support-service';
+import { tmdbFixture } from '@movies/services/test-layers';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -16,7 +17,7 @@ describe('catalog supporting service', () => {
         .fn()
         .mockResolvedValue({ results: [{ key: 'AbCdEfGhI_1', type: 'Trailer', site: 'YouTube' }] });
       expect(
-        await Effect.runPromise(createCatalogSupportService(fetcher).trailer({ id: 42, type })),
+        await Effect.runPromise(tmdbFixture(catalogSupport, fetcher).trailer({ id: 42, type })),
       ).toEqual({
         key: 'AbCdEfGhI_1',
       });
@@ -28,7 +29,7 @@ describe('catalog supporting service', () => {
       .fn()
       .mockResolvedValueOnce({ results: [] })
       .mockRejectedValueOnce(new Error('outage'));
-    const service = createCatalogSupportService(fetcher);
+    const service = tmdbFixture(catalogSupport, fetcher);
     expect(await Effect.runPromise(service.trailer(input))).toBeNull();
     await expect(Effect.runPromise(service.trailer(input))).rejects.toThrow('outage');
   });
@@ -46,7 +47,7 @@ describe('catalog supporting service', () => {
         US: { flatrate: [{ ...provider, provider_name: 'Different service' }] },
       },
     });
-    const groups = await Effect.runPromise(createCatalogSupportService(fetcher).providers(input));
+    const groups = await Effect.runPromise(tmdbFixture(catalogSupport, fetcher).providers(input));
     const expected = [
       { id: 8, name: 'Test service', logoUrl: 'https://image.tmdb.org/t/p/w92/logo.png' },
     ];
@@ -65,7 +66,7 @@ describe('catalog supporting service', () => {
       .fn()
       .mockResolvedValue({ results: { SE: { free: [{ ...provider, logo_path: null }] } } });
     expect(
-      await Effect.runPromise(createCatalogSupportService(fetcher).providers(input)),
+      await Effect.runPromise(tmdbFixture(catalogSupport, fetcher).providers(input)),
     ).toMatchObject({
       free: [{ id: 8, name: 'Test service', logoUrl: null }],
       streaming: [],
@@ -77,7 +78,7 @@ describe('catalog supporting service', () => {
     const fetcher = vi.fn().mockResolvedValue({ results: {} });
     expect(
       await Effect.runPromise(
-        createCatalogSupportService(fetcher).providers({ ...input, type: 'tv' }),
+        tmdbFixture(catalogSupport, fetcher).providers({ ...input, type: 'tv' }),
       ),
     ).toEqual({
       link: 'https://www.themoviedb.org/tv/42/watch',
@@ -93,7 +94,7 @@ describe('catalog supporting service', () => {
     async (link) => {
       const fetcher = vi.fn().mockResolvedValue({ results: { SE: { link } } });
       expect(
-        (await Effect.runPromise(createCatalogSupportService(fetcher).providers(input))).link,
+        (await Effect.runPromise(tmdbFixture(catalogSupport, fetcher).providers(input))).link,
       ).toBe('https://www.themoviedb.org/movie/42/watch');
     },
   );
@@ -102,7 +103,7 @@ describe('catalog supporting service', () => {
       .fn()
       .mockResolvedValue({ results: { SE: { link: 'http://example.com/watch' } } });
     expect(
-      (await Effect.runPromise(createCatalogSupportService(fetcher).providers(input))).link,
+      (await Effect.runPromise(tmdbFixture(catalogSupport, fetcher).providers(input))).link,
     ).toBe('http://example.com/watch');
   });
   it.each(['similar', 'recommendations'] as const)(
@@ -113,7 +114,7 @@ describe('catalog supporting service', () => {
       });
       expect(
         await Effect.runPromise(
-          createCatalogSupportService(fetcher).related({
+          tmdbFixture(catalogSupport, fetcher).related({
             ...input,
             type: 'tv',
             kind,
@@ -144,7 +145,7 @@ describe('catalog supporting service', () => {
         ],
       })
       .mockResolvedValueOnce({ results: [] });
-    const service = createCatalogSupportService(fetcher);
+    const service = tmdbFixture(catalogSupport, fetcher);
     expect(await Effect.runPromise(service.related({ ...input, kind: 'similar' }))).toEqual([
       {
         id: 2,
@@ -169,7 +170,7 @@ describe('catalog supporting service', () => {
   });
   it('rejects malformed supporting payloads instead of returning false empty states', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: 'invalid' });
-    const service = createCatalogSupportService(fetcher);
+    const service = tmdbFixture(catalogSupport, fetcher);
     await expect(Effect.runPromise(service.trailer(input))).rejects.toThrow();
     await expect(Effect.runPromise(service.providers(input))).rejects.toThrow();
     await expect(

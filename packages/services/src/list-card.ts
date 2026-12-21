@@ -3,11 +3,11 @@ import { OperationError } from '@movies/api/effect-errors';
 import { Effect } from 'effect';
 
 import { tmdbCardSchema, toMediaCard } from './media-card';
-import type { createTmdbReader } from './tmdb-reader';
+import type { Tmdb } from './tmdb-reader';
 
 /** Hydrate a persisted title without trusting the upstream resource identity. */
 export const hydrateListCard = Effect.fnUntraced(function* (
-  tmdb: ReturnType<typeof createTmdbReader>,
+  tmdb: Tmdb['Service'],
   row: { id: string; resourceId: number },
   resourceType: 'movie' | 'tv',
 ) {

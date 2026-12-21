@@ -1,7 +1,20 @@
 import { discoveryInput } from '@movies/api/discover';
-import { createDiscoveryService } from '@movies/services/discovery-service';
-import { Effect } from 'effect';
+import { Discovery } from '@movies/api/effect-services';
+import { loadNetworkCatalog } from '@movies/api/network-catalog';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { NetworkCatalog } from '@movies/services/discovery-facets';
+import { discoveryLayer } from '@movies/services/discovery-service';
+import { tmdbFixture } from '@movies/services/test-layers';
+import { Effect, Layer } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
+
+function discoveryFixture(fetcher: TmdbFetch) {
+  const networks = NetworkCatalog.layer(loadNetworkCatalog);
+  return tmdbFixture(
+    Discovery.pipe(Effect.provide(discoveryLayer.pipe(Layer.provide(networks)))),
+    fetcher,
+  );
+}
 
 const record = {
   id: 42,
@@ -17,7 +30,7 @@ describe('discovery service', () => {
       .fn()
       .mockResolvedValue({ results: [record], total_pages: 900, total_results: 10000 });
     const result = await Effect.runPromise(
-      createDiscoveryService(fetcher).list(discoveryInput.parse({})),
+      discoveryFixture(fetcher).list(discoveryInput.parse({})),
     );
     expect(fetcher).toHaveBeenCalledWith('/discover/movie', {
       searchParams: {
@@ -40,7 +53,7 @@ describe('discovery service', () => {
   it('preserves all explicit TV filters and OR semantics', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
     await Effect.runPromise(
-      createDiscoveryService(fetcher).list(
+      discoveryFixture(fetcher).list(
         discoveryInput.parse({
           type: 'tv',
           page: 2,
@@ -71,7 +84,7 @@ describe('discovery service', () => {
   it('does not apply implicit providers when an origin country is selected', async () => {
     const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
     await Effect.runPromise(
-      createDiscoveryService(fetcher).list(discoveryInput.parse({ originCountries: ['IR'] })),
+      discoveryFixture(fetcher).list(discoveryInput.parse({ originCountries: ['IR'] })),
     );
     expect(fetcher.mock.calls[0][1].searchParams).not.toHaveProperty('with_watch_providers');
   });
@@ -95,7 +108,7 @@ describe('discovery service', () => {
       ];
     });
     const result = await Effect.runPromise(
-      createDiscoveryService(fetcher).options({ type: 'tv', region: 'US' }),
+      discoveryFixture(fetcher).options({ type: 'tv', region: 'US' }),
     );
     expect(fetcher).toHaveBeenCalledWith('/watch/providers/tv', {
       searchParams: { watch_region: 'US' },
@@ -111,23 +124,23 @@ describe('discovery service', () => {
       .fn()
       .mockResolvedValue({ results: [{ ...record, id: -1 }], total_pages: 1, total_results: 1 });
     await expect(
-      Effect.runPromise(createDiscoveryService(fetcher).list(discoveryInput.parse({}))),
+      Effect.runPromise(discoveryFixture(fetcher).list(discoveryInput.parse({}))),
     ).rejects.toThrow();
   });
   it('propagates upstream failures for a retryable UI', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('offline'));
     await expect(
-      Effect.runPromise(createDiscoveryService(fetcher).list(discoveryInput.parse({}))),
+      Effect.runPromise(discoveryFixture(fetcher).list(discoveryInput.parse({}))),
     ).rejects.toThrow('offline');
     await expect(
-      Effect.runPromise(createDiscoveryService(fetcher).options({ type: 'movie', region: 'SE' })),
+      Effect.runPromise(discoveryFixture(fetcher).options({ type: 'movie', region: 'SE' })),
     ).rejects.toThrow('offline');
   });
 });
 
 it('combines company, keyword and TV network filters with OR semantics and explicit providers', async () => {
   const fetcher = vi.fn().mockResolvedValue({ results: [], total_pages: 0, total_results: 0 });
-  const service = createDiscoveryService(fetcher);
+  const service = discoveryFixture(fetcher);
   await Effect.runPromise(
     service.list(
       discoveryInput.parse({

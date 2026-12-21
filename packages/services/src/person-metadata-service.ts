@@ -5,12 +5,13 @@ import {
   personTvCreditsSchema,
   type PersonMetadataService,
 } from '@movies/api/metadata';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { Effect } from 'effect';
 
-import { createResourceReader } from './resource-reader';
+import { resourceReader } from './resource-reader';
+import { Tmdb } from './tmdb-reader';
 
-export function createPersonMetadataService(fetchTmdb: TmdbFetch): PersonMetadataService {
-  const resource = createResourceReader(fetchTmdb);
+export const personMetadata = Effect.gen(function* () {
+  const resource = resourceReader(yield* Tmdb);
   return {
     profile({ id }) {
       return resource(`/person/${id}`, personMetadataSchema, id);
@@ -21,5 +22,5 @@ export function createPersonMetadataService(fetchTmdb: TmdbFetch): PersonMetadat
     tvCredits({ id }) {
       return resource(`/person/${id}/tv_credits`, personTvCreditsSchema, id);
     },
-  };
-}
+  } satisfies PersonMetadataService;
+});

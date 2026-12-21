@@ -1,10 +1,30 @@
+import { SystemLists } from '@movies/api/effect-services';
 import { systemListPageInput } from '@movies/api/system-lists';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { ListItemNotFoundError } from '@movies/db/list-item-order';
-import type { Database } from '@movies/services/database';
-import { createSystemListService } from '@movies/services/system-list-service';
+import { Database } from '@movies/services/database';
+import { preferencesLayer } from '@movies/services/preferences-service';
+import { systemListsLayer } from '@movies/services/system-list-service';
+import { testLogger, tmdbFixture } from '@movies/services/test-layers';
+import { TmdbTitleSource } from '@movies/services/title-source';
 import { sql } from 'drizzle-orm';
-import { Effect } from 'effect';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Effect, Layer } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+
+function systemListsFixture(db: NodePgDatabase | undefined, fetcher: TmdbFetch) {
+  return tmdbFixture(
+    SystemLists.pipe(
+      Effect.provide(
+        systemListsLayer.pipe(
+          Layer.provide([preferencesLayer, TmdbTitleSource.layer]),
+          Layer.provide(Layer.succeed(Database, { db })),
+        ),
+      ),
+    ),
+    fetcher,
+  );
+}
 
 const mocks = vi.hoisted(() => ({
   store: {
@@ -29,7 +49,7 @@ vi.mock('@movies/db/user-preferences', () => ({
   createUserPreferenceStore: () => ({ readProviders: mocks.providers }),
 }));
 const itemId = '00000000-0000-4000-8000-000000000001';
-const database = {} as Database;
+const database = {} as NodePgDatabase;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -56,7 +76,7 @@ describe('system list host service', () => {
       .fn()
       .mockResolvedValue({ id: 42, title: 'Movie', poster_path: null, vote_average: 8 });
     const result = await Effect.runPromise(
-      createSystemListService(database, fetcher, vi.fn()).page(
+      systemListsFixture(database, fetcher).page(
         'owner',
         systemListPageInput.parse({ listType: 'watchlist' }),
       ),
@@ -85,9 +105,7 @@ describe('system list host service', () => {
       region: 'NO',
       page: 7,
     });
-    await Effect.runPromise(
-      createSystemListService(database, fetcher, vi.fn()).page('owner', input),
-    );
+    await Effect.runPromise(systemListsFixture(database, fetcher).page('owner', input));
     expect(mocks.store.pageRows.mock.calls[0].slice(0, 5)).toEqual([
       'owner',
       'watched',
@@ -107,7 +125,7 @@ describe('system list host service', () => {
     'counts failed/malformed hydration separately from empty lists: %j',
     async (raw) => {
       const result = await Effect.runPromise(
-        createSystemListService(database, vi.fn().mockResolvedValue(raw), vi.fn()).page(
+        systemListsFixture(database, vi.fn().mockResolvedValue(raw)).page(
           'owner',
           systemListPageInput.parse({ listType: 'watchlist' }),
         ),
@@ -119,7 +137,7 @@ describe('system list host service', () => {
   );
   it('reads both independent system-list memberships', async () => {
     const result = await Effect.runPromise(
-      createSystemListService(database, vi.fn(), vi.fn()).memberships('owner', {
+      systemListsFixture(database, vi.fn()).memberships('owner', {
         resourceId: 42,
         resourceType: 'tv',
       }),
@@ -131,8 +149,12 @@ describe('system list host service', () => {
     const fetcher = vi.fn();
     const report = vi.fn();
     const input = { listType: 'watched', resourceType: 'tv', resourceId: 42 } as const;
-    const service = createSystemListService(database, fetcher, report);
-    expect(await Effect.runPromise(service.toggle('owner', input))).toEqual({ action: 'added' });
+    const service = systemListsFixture(database, fetcher);
+    expect(
+      await Effect.runPromise(
+        service.toggle('owner', input).pipe(Effect.provide(testLogger(report))),
+      ),
+    ).toEqual({ action: 'added' });
     expect(mocks.store.toggleSystemListRow).toHaveBeenCalledWith('owner', 'watched', 42, 'tv');
     expect(mocks.sync).toHaveBeenCalledWith(database, expect.any(Object), {
       mediaType: 'tv',
@@ -150,8 +172,20 @@ describe('system list host service', () => {
       '/tv/42/watch/providers',
     ]);
     mocks.sync.mockRejectedValueOnce(new Error('upstream down'));
-    expect(await Effect.runPromise(service.toggle('owner', input))).toEqual({ action: 'added' });
-    expect(report).toHaveBeenCalledWith(expect.any(Error), input);
+    expect(
+      await Effect.runPromise(
+        service.toggle('owner', input).pipe(Effect.provide(testLogger(report))),
+      ),
+    ).toEqual({ action: 'added' });
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: 'Title write-through failed',
+        annotations: expect.objectContaining({
+          resourceType: input.resourceType,
+          resourceId: input.resourceId,
+        }),
+      }),
+    );
   });
   it.each(['removed', 'unchanged'])(
     'never schedules title writes for %s results',
@@ -159,7 +193,7 @@ describe('system list host service', () => {
       mocks.store.toggleSystemListRow.mockResolvedValue(action);
       expect(
         await Effect.runPromise(
-          createSystemListService(database, vi.fn(), vi.fn()).toggle('owner', {
+          systemListsFixture(database, vi.fn()).toggle('owner', {
             listType: 'watchlist',
             resourceId: 42,
             resourceType: 'movie',
@@ -170,7 +204,7 @@ describe('system list host service', () => {
     },
   );
   it('passes the list/media ownership scope to ordering and distinguishes not-found from outages', async () => {
-    const service = createSystemListService(database, vi.fn(), vi.fn());
+    const service = systemListsFixture(database, vi.fn());
     const input = { listType: 'watchlist', resourceType: 'movie', itemId, position: 20 } as const;
     expect(await Effect.runPromise(service.move('owner', input))).toEqual({ success: true });
     expect(mocks.move).toHaveBeenCalledWith('owner', input);
@@ -191,13 +225,13 @@ describe('system list host service', () => {
     });
     expect(
       await Effect.runPromise(
-        createSystemListService(database, fetcher, vi.fn()).options('owner', { region: 'NO' }),
+        systemListsFixture(database, fetcher).options('owner', { region: 'NO' }),
       ),
     ).toEqual([{ id: 8, name: 'Netflix', logoUrl: null }]);
     expect(mocks.providers).toHaveBeenCalledWith('owner');
   });
   it('fails explicitly when private storage is unavailable', async () => {
-    const service = createSystemListService(undefined, vi.fn(), vi.fn());
+    const service = systemListsFixture(undefined, vi.fn());
     await expect(
       Effect.runPromise(
         service.page('owner', systemListPageInput.parse({ listType: 'watchlist' })),

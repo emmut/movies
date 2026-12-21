@@ -1,6 +1,5 @@
 import { OperationError } from '@movies/api/effect-errors';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -25,7 +24,7 @@ function setup() {
     providers: vi.fn(),
     related: vi.fn(),
   };
-  const app = createApp(mockServices({ home, catalog }), { origin: 'http://localhost:8081' });
+  const app = createTestApp(mockServices({ home, catalog }), { origin: 'http://localhost:8081' });
   const client = createTestClient(app);
   return { home, catalog, app, client };
 }
@@ -72,7 +71,7 @@ describe('homepage RPC transport', () => {
       list: vi.fn().mockReturnValue(Effect.succeed([])),
       trending: vi.fn().mockReturnValue(Effect.succeed([])),
     };
-    const app = createApp(mockServices({ home }));
+    const app = createTestApp(mockServices({ home }));
     const origin = 'http://192.168.1.78:8081';
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
@@ -87,7 +86,7 @@ describe('homepage RPC transport', () => {
     'http://10.0.2.2:8081',
     'http://172.16.0.2:8081',
   ])('allows local dev origin %s', async (origin) => {
-    const app = createApp(mockServices());
+    const app = createTestApp(mockServices());
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
       headers: { origin },
@@ -99,7 +98,7 @@ describe('homepage RPC transport', () => {
     'http://192.168.1.78.attacker.example',
     'http://172.32.0.2:8081',
   ])('rejects unrelated dev origins %s', async (origin) => {
-    const app = createApp(mockServices());
+    const app = createTestApp(mockServices());
     const response = await app.request('/rpc/home/list', {
       method: 'OPTIONS',
       headers: { origin },

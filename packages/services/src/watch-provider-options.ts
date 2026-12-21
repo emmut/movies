@@ -4,7 +4,7 @@ import { tmdbImageUrl } from '@movies/services/media-card';
 import { Effect } from 'effect';
 import { z } from 'zod';
 
-import type { createTmdbReader } from './tmdb-reader';
+import type { Tmdb } from './tmdb-reader';
 
 const responseSchema = z.object({
   results: z.array(
@@ -18,7 +18,7 @@ const responseSchema = z.object({
 });
 
 export const readWatchProviders = Effect.fnUntraced(function* (
-  tmdb: ReturnType<typeof createTmdbReader>,
+  tmdb: Tmdb['Service'],
   type: 'movie' | 'tv',
   region: string,
 ) {

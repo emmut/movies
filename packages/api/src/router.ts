@@ -3,40 +3,24 @@ import { ORPCError, os, type RouterClient, type InferSchemaOutput } from '@orpc/
 import { Effect } from 'effect';
 import { z } from 'zod';
 
-import {
-  catalogDetailInput,
-  catalogDetailSchema,
-  type CatalogDetail,
-  type CatalogDetailInput,
-} from './catalog';
+import { catalogDetailInput, catalogDetailSchema } from './catalog';
 import {
   catalogTitleInput,
   directWatchLinksSchema,
   catalogCreditsSchema,
-  type CatalogCredits,
   catalogRelatedInput,
   trailerSchema,
   providerGroupsSchema,
   relatedTitlesSchema,
-  type CatalogTitleInput,
-  type CatalogRelatedInput,
-  type Trailer,
-  type ProviderGroups,
 } from './catalog-support';
-import { customListContracts, type CustomListService } from './custom-lists';
+import { customListContracts } from './custom-lists';
 import {
   discoveryFacetInput,
   discoveryChoice,
-  type DiscoveryFacetInput,
-  type DiscoveryChoice,
   discoveryInput,
   discoveryOptionsInput,
   discoveryPageSchema,
   discoveryOptionsSchema,
-  type DiscoveryInput,
-  type DiscoveryOptionsInput,
-  type DiscoveryPage,
-  type DiscoveryOptions,
 } from './discover';
 import { type ApiFailure } from './effect-errors';
 import {
@@ -51,15 +35,8 @@ import {
   Search,
   SystemLists,
 } from './effect-services';
-import { homeListInput, trendingInput, mediaCardSchema, type MediaCard } from './home';
-import {
-  imdbRatingSchema,
-  catalogImdbSchema,
-  imdbIdSchema,
-  imdbTitleSchema,
-  type ImdbTitle,
-  type CatalogImdb,
-} from './imdb';
+import { homeListInput, trendingInput, mediaCardSchema } from './home';
+import { imdbRatingSchema, catalogImdbSchema, imdbIdSchema, imdbTitleSchema } from './imdb';
 import {
   movieMetadataSchema,
   tvMetadataSchema,
@@ -75,8 +52,6 @@ import {
   providerRecordSchema,
   certificationSchema,
   ratingInput,
-  type CatalogMetadataService,
-  type PersonMetadataService,
 } from './metadata';
 import type { MutationEffect, MutationEvent } from './mutation-effects';
 import {
@@ -87,28 +62,15 @@ import {
   pdpEntityInput,
   keywordInput,
   keywordPageSchema,
-  type PdpService,
 } from './pdp';
-import {
-  personInput,
-  personCreditsInput,
-  personDetailSchema,
-  personCreditSchema,
-  type PersonCredit,
-  type PersonInput,
-  type PersonCreditsInput,
-  type PersonDetail,
-} from './person';
+import { personInput, personCreditsInput, personDetailSchema, personCreditSchema } from './person';
 import {
   regionPreferenceSchema,
   providerPreferenceSchema,
   providerChoicesSchema,
-  type RegionPreference,
-  type ProviderPreference,
-  type ProviderChoice,
 } from './preferences';
-import { reviewsInput, reviewsPageSchema, type ReviewsInput, type ReviewsPage } from './reviews';
-import { searchInput, searchPageSchema, type SearchInput, type SearchPage } from './search';
+import { reviewsInput, reviewsPageSchema } from './reviews';
+import { searchInput, searchPageSchema } from './search';
 import { sessionUserSchema, type SessionUser } from './session';
 import {
   systemListPageInput,
@@ -119,90 +81,8 @@ import {
   systemListMembershipSchema,
   systemListMoveInput,
   systemListMoveResultSchema,
-  type SystemListMoveResult,
-  type SystemListToggle,
-  type SystemListPageInput,
-  type SystemListPage,
-  type SystemListResourceInput,
-  type SystemListMembership,
-  type SystemListToggleInput,
-  type SystemListMoveInput,
 } from './system-lists';
-import type { DirectWatchLink } from './tmdb-types/watch-provider';
 
-// Services are supplied by the host, so the router has no app, env, or database dependencies.
-export type HomeService = {
-  list(input: z.infer<typeof homeListInput>): Effect.Effect<MediaCard[], ApiFailure>;
-  trending(input: z.infer<typeof trendingInput>): Effect.Effect<MediaCard[], ApiFailure>;
-};
-export type CatalogService = PdpService &
-  CatalogMetadataService & {
-    resolveImdb(input: { imdbId: string }): Effect.Effect<ImdbTitle | null, ApiFailure>;
-    certification(
-      input: CatalogDetailInput,
-    ): Effect.Effect<z.infer<typeof certificationSchema>, ApiFailure>;
-    rating(
-      input: z.infer<typeof ratingInput>,
-    ): Effect.Effect<z.infer<typeof imdbRatingSchema> | null, ApiFailure>;
-    watchLinks(input: CatalogTitleInput): Effect.Effect<DirectWatchLink[], ApiFailure>;
-    imdb(input: CatalogTitleInput): Effect.Effect<CatalogImdb, ApiFailure>;
-    reviews(input: ReviewsInput): Effect.Effect<ReviewsPage, ApiFailure>;
-    credits(input: CatalogTitleInput): Effect.Effect<CatalogCredits, ApiFailure>;
-    details(input: CatalogDetailInput): Effect.Effect<CatalogDetail, ApiFailure>;
-    trailer(input: CatalogTitleInput): Effect.Effect<Trailer, ApiFailure>;
-    providers(input: CatalogDetailInput): Effect.Effect<ProviderGroups, ApiFailure>;
-    related(input: CatalogRelatedInput): Effect.Effect<MediaCard[], ApiFailure>;
-  };
-export type DiscoveryService = {
-  genres(input: {
-    type: 'movie' | 'tv';
-  }): Effect.Effect<z.infer<typeof genreRecordsSchema>, ApiFailure>;
-  providerCatalog(
-    input: DiscoveryOptionsInput,
-  ): Effect.Effect<z.infer<typeof providerRecordSchema>[], ApiFailure>;
-  facets(input: DiscoveryFacetInput): Effect.Effect<DiscoveryChoice[], ApiFailure>;
-  list(input: DiscoveryInput): Effect.Effect<DiscoveryPage, ApiFailure>;
-  options(input: DiscoveryOptionsInput): Effect.Effect<DiscoveryOptions, ApiFailure>;
-};
-export type SearchService = {
-  list(input: SearchInput): Effect.Effect<SearchPage, ApiFailure>;
-  suggestions(input: { query: string }): Effect.Effect<SearchPage, ApiFailure>;
-};
-export type PersonService = PersonMetadataService & {
-  details(input: PersonInput): Effect.Effect<PersonDetail, ApiFailure>;
-  credits(input: PersonCreditsInput): Effect.Effect<PersonCredit[], ApiFailure>;
-};
-/** Account preferences for a verified user; the router supplies the user ID from the session. */
-export type PreferencesService = {
-  region(userId: string): Effect.Effect<RegionPreference, ApiFailure>;
-  setRegion(userId: string, input: RegionPreference): Effect.Effect<RegionPreference, ApiFailure>;
-  providers(userId: string): Effect.Effect<ProviderPreference, ApiFailure>;
-  setProviders(
-    userId: string,
-    input: ProviderPreference,
-  ): Effect.Effect<ProviderPreference, ApiFailure>;
-  providerOptions(input: RegionPreference): Effect.Effect<ProviderChoice[], ApiFailure>;
-};
-export type SystemListService = {
-  options(userId: string, input: RegionPreference): Effect.Effect<ProviderChoice[], ApiFailure>;
-  page(userId: string, input: SystemListPageInput): Effect.Effect<SystemListPage, ApiFailure>;
-  memberships(
-    userId: string,
-    input: SystemListResourceInput,
-  ): Effect.Effect<SystemListMembership, ApiFailure>;
-  toggle(userId: string, input: SystemListToggleInput): Effect.Effect<SystemListToggle, ApiFailure>;
-  move(userId: string, input: SystemListMoveInput): Effect.Effect<SystemListMoveResult, ApiFailure>;
-};
-export type AppServices = {
-  customLists: CustomListService;
-  systemLists: SystemListService;
-  preferences: PreferencesService;
-  person: PersonService;
-  search: SearchService;
-  home: HomeService;
-  catalog: CatalogService;
-  discovery: DiscoveryService;
-};
 export type AppContext = {
   runtime: ApiRuntime;
   session: Effect.Effect<SessionUser | null, ApiFailure>;

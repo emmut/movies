@@ -1,9 +1,11 @@
 import 'server-only';
-import { createAuth } from '@movies/auth';
-import { database } from '@server/database';
+import { createAuth, type Auth } from '@movies/auth';
+import { Database } from '@movies/services/database';
 import { ENV } from '@server/env';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Context, Effect, Layer } from 'effect';
 
-function configureAuth() {
+function configureAuth(database: NodePgDatabase | undefined) {
   const {
     BETTER_AUTH_URL,
     BETTER_AUTH_SECRET,
@@ -42,4 +44,14 @@ function configureAuth() {
   );
 }
 
-export const auth = configureAuth();
+export class ServerAuth extends Context.Service<ServerAuth, { auth: Auth | undefined }>()(
+  '@movies/server/Auth',
+) {
+  static readonly layer = Layer.effect(
+    ServerAuth,
+    Effect.gen(function* () {
+      const { db } = yield* Database;
+      return ServerAuth.of({ auth: configureAuth(db) });
+    }),
+  );
+}

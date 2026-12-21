@@ -1,7 +1,6 @@
-import { createCatalogPdpService } from '@movies/services/catalog-pdp-service';
-import { createCatalogService } from '@movies/services/catalog-service';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { catalogPdp } from '@movies/services/catalog-pdp-service';
+import { catalogFixture, tmdbFixture } from '@movies/services/test-layers';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 const input = { id: 42, type: 'movie' as const, region: 'SE' };
@@ -34,7 +33,7 @@ describe('additional title information', () => {
         ],
       },
     });
-    const result = await Effect.runPromise(createCatalogPdpService(fetcher).extras(input));
+    const result = await Effect.runPromise(tmdbFixture(catalogPdp, fetcher).extras(input));
     expect(result.images).toHaveLength(9);
     expect(result.videos.map((video) => video.name)).toEqual(['Trailer', 'Clip']);
     expect(result.keywords).toEqual([{ id: 9, name: 'dystopia' }]);
@@ -66,7 +65,7 @@ describe('additional title information', () => {
       next_episode_to_air: episode,
     });
     const result = await Effect.runPromise(
-      createCatalogPdpService(fetcher).extras({ ...input, type: 'tv' }),
+      tmdbFixture(catalogPdp, fetcher).extras({ ...input, type: 'tv' }),
     );
     expect(result.seasons[0].season_number).toBe(0);
     expect(result.networks).toEqual([{ id: 49, name: 'HBO', logo_path: null }]);
@@ -79,7 +78,7 @@ describe('additional title information', () => {
       .mockResolvedValueOnce({ id: 43 })
       .mockResolvedValueOnce({ id: 42, seasons: 'broken' })
       .mockRejectedValueOnce(new Error('offline'));
-    const service = createCatalogPdpService(fetcher);
+    const service = tmdbFixture(catalogPdp, fetcher);
     await expect(Effect.runPromise(service.extras(input))).rejects.toThrow('identifier mismatch');
     await expect(Effect.runPromise(service.extras(input))).rejects.toThrow();
     await expect(Effect.runPromise(service.extras(input))).rejects.toThrow('offline');
@@ -92,7 +91,7 @@ describe('additional title information', () => {
         name: 'Collection',
         parts: [{ id: 4, title: 'Part', poster_path: null, release_date: '' }],
       });
-    const service = createCatalogPdpService(fetcher);
+    const service = tmdbFixture(catalogPdp, fetcher);
     expect(await Effect.runPromise(service.season({ id: 42, season: 0 }))).toEqual({
       name: 'Specials',
       episodes: [],
@@ -107,7 +106,7 @@ describe('additional title information', () => {
         path.startsWith('/keyword/') ? { name: 'Space' } : { results: [], total_pages: 900 },
       );
     const result = await Effect.runPromise(
-      createCatalogPdpService(fetcher).keyword({
+      tmdbFixture(catalogPdp, fetcher).keyword({
         ...input,
         type: 'tv',
         page: 2,
@@ -127,7 +126,7 @@ describe('additional title information', () => {
   it('validates public RPC inputs before executing upstream calls', async () => {
     const fetcher = vi.fn();
     const client = createTestClient(
-      createApp(mockServices({ catalog: createCatalogService(fetcher) })),
+      createTestApp(mockServices({ catalog: catalogFixture(fetcher) })),
     );
     await expect(client.catalog.season({ id: 42, season: -1 })).rejects.toThrow();
     await expect(client.catalog.keyword({ ...input, page: 501 })).rejects.toThrow();

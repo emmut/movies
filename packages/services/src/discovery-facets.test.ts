@@ -1,6 +1,15 @@
-import { createDiscoveryFacetService } from '@movies/services/discovery-facets';
+import { loadNetworkCatalog } from '@movies/api/network-catalog';
+import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { discoveryFacets, NetworkCatalog } from '@movies/services/discovery-facets';
+import { tmdbFixture } from '@movies/services/test-layers';
+import { cachePublicRead } from '@server/public-cache';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
+
+function facetsFixture(fetcher: TmdbFetch, loader = loadNetworkCatalog) {
+  const networks = NetworkCatalog.layer(cachePublicRead(loader, 86_400_000, 1));
+  return tmdbFixture(discoveryFacets.pipe(Effect.provide(networks)), fetcher);
+}
 
 describe('named discovery choices', () => {
   it('hydrates selected names, deduplicates matches and uses canonical company/keyword endpoints', async () => {
@@ -14,7 +23,7 @@ describe('named discovery choices', () => {
         ],
       })
       .mockResolvedValueOnce({ results: [{ id: 9, name: 'space travel' }] });
-    const facets = createDiscoveryFacetService(fetcher);
+    const facets = facetsFixture(fetcher);
     expect(
       await Effect.runPromise(facets({ kind: 'company', ids: [2, 2], query: 'Studio' })),
     ).toEqual([
@@ -38,7 +47,7 @@ describe('named discovery choices', () => {
       { id: 49, name: 'HBO' },
     ]);
     const fetcher = vi.fn();
-    const facets = createDiscoveryFacetService(fetcher, loader);
+    const facets = facetsFixture(fetcher, loader);
     expect(await Effect.runPromise(facets({ kind: 'network', ids: [], query: 'hbo' }))).toEqual([
       { id: 49, name: 'HBO' },
       { id: 1, name: 'HBO Family' },
@@ -49,7 +58,7 @@ describe('named discovery choices', () => {
   });
   it('retries failed catalogues and keeps selected IDs removable when detail lookups fail', async () => {
     const loader = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
-    const facets = createDiscoveryFacetService(vi.fn().mockResolvedValue({ id: -1 }), loader);
+    const facets = facetsFixture(vi.fn().mockResolvedValue({ id: -1 }), loader);
     expect(await Effect.runPromise(facets({ kind: 'company', ids: [2], query: '' }))).toEqual([
       { id: 2, name: 'Company 2' },
     ]);
@@ -64,7 +73,7 @@ describe('named discovery choices', () => {
       .fn()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ results: [{ id: -1, name: 'Bad' }] });
-    const facets = createDiscoveryFacetService(fetcher);
+    const facets = facetsFixture(fetcher);
     expect(await Effect.runPromise(facets({ kind: 'keyword', ids: [], query: 'a' }))).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
     await expect(

@@ -14,12 +14,11 @@ import {
   getPlayableVideos,
   getRegionalReleases,
 } from '@movies/api/pdp-extra-content';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { tmdbCardSchema, toMediaCard } from '@movies/services/media-card';
 import { Effect } from 'effect';
 import { z } from 'zod';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 const id = z.number().int().positive();
 const extrasSchema = z.object({
@@ -88,8 +87,8 @@ const keywordTitlesSchema = z.object({
 });
 const MAX_TMDB_PAGES = 500;
 
-export function createCatalogPdpService(fetchTmdb: TmdbFetch): PdpService {
-  const tmdb = createTmdbReader(fetchTmdb);
+export const catalogPdp = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   return {
     extras: Effect.fn('Catalog.extras')(function* ({ id, type, region }) {
       const item = yield* tmdb.read(extrasSchema, `/${type}/${id}`, {
@@ -146,5 +145,5 @@ export function createCatalogPdpService(fetchTmdb: TmdbFetch): PdpService {
         totalPages: Math.min(data.total_pages, MAX_TMDB_PAGES),
       };
     }),
-  };
-}
+  } satisfies PdpService;
+});

@@ -1,5 +1,5 @@
 import { TmdbRequestError } from '@movies/api/tmdb-fetch';
-import { createCatalogService } from '@movies/services/catalog-service';
+import { catalogFixture, testLogger } from '@movies/services/test-layers';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -37,7 +37,7 @@ describe('catalog service', () => {
       }
       return { ...movie, runtime };
     });
-    const service = createCatalogService(fetcher);
+    const service = catalogFixture(fetcher);
     const compact = await Effect.runPromise(
       service.details({ id: 42, type: 'movie', region: 'SE' }),
     );
@@ -61,7 +61,7 @@ describe('catalog service', () => {
       }
       return { ...movie, ...fields };
     });
-    const service = createCatalogService(fetcher);
+    const service = catalogFixture(fetcher);
     await expect(
       Effect.runPromise(service.details({ id: 42, type: 'movie', region: 'SE' })),
     ).rejects.toThrow();
@@ -75,7 +75,7 @@ describe('catalog service', () => {
       }
       throw new TmdbRequestError('Missing', 404);
     });
-    const service = createCatalogService(fetcher);
+    const service = catalogFixture(fetcher);
     await expect(
       Effect.runPromise(service.details({ id: 42, type: 'movie', region: 'SE' })),
     ).rejects.toMatchObject({
@@ -95,7 +95,7 @@ describe('catalog service', () => {
         }
         return { id: 42, name: 'A series', episode_run_time: [runtime] };
       });
-      const service = createCatalogService(fetcher);
+      const service = catalogFixture(fetcher);
       await expect(
         Effect.runPromise(service.details({ id: 42, type: 'tv', region: 'SE' })),
       ).rejects.toThrow();
@@ -106,7 +106,7 @@ describe('catalog service', () => {
   it('normalizes movie metadata and selects the canonical fallback certification', async () => {
     const fetchTmdb = vi.fn().mockResolvedValueOnce(movie).mockResolvedValueOnce(movieRating);
     const result = await Effect.runPromise(
-      createCatalogService(fetchTmdb).details({
+      catalogFixture(fetchTmdb).details({
         id: 42,
         type: 'movie',
         region: 'SE',
@@ -157,7 +157,7 @@ describe('catalog service', () => {
       .mockResolvedValueOnce(series)
       .mockResolvedValueOnce({ results: [{ iso_3166_1: 'SE', rating: '15' }] });
     const result = await Effect.runPromise(
-      createCatalogService(fetchTmdb).details({
+      catalogFixture(fetchTmdb).details({
         id: 7,
         type: 'tv',
         region: 'SE',
@@ -194,7 +194,7 @@ describe('catalog service', () => {
       })
       .mockResolvedValueOnce({ results: [] });
     const result = await Effect.runPromise(
-      createCatalogService(fetchTmdb).details({
+      catalogFixture(fetchTmdb).details({
         id: 42,
         type: 'movie',
         region: 'SE',
@@ -222,7 +222,7 @@ describe('catalog service', () => {
       expect(
         (
           await Effect.runPromise(
-            createCatalogService(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' }),
+            catalogFixture(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' }),
           )
         ).homepage,
       ).toBeNull();
@@ -236,35 +236,38 @@ describe('catalog service', () => {
     expect(
       (
         await Effect.runPromise(
-          createCatalogService(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' }),
+          catalogFixture(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' }),
         )
       ).homepage,
     ).toBe('http://example.com/');
   });
   it('keeps core details usable when certification fails', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.fn();
     const fetchTmdb = vi
       .fn()
       .mockResolvedValueOnce(movie)
       .mockRejectedValueOnce(new Error('rating outage'));
     const result = await Effect.runPromise(
-      createCatalogService(fetchTmdb).details({
-        id: 42,
-        type: 'movie',
-        region: 'SE',
-      }),
+      catalogFixture(fetchTmdb)
+        .details({
+          id: 42,
+          type: 'movie',
+          region: 'SE',
+        })
+        .pipe(Effect.provide(testLogger(log))),
     );
     expect(result.title).toBe('A movie');
     expect(result.certification).toBeNull();
-    expect(log).toHaveBeenCalledOnce();
-    log.mockRestore();
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Could not load title certification' }),
+    );
   });
   it('distinguishes missing core titles from upstream outages', async () => {
     for (const status of [404, 503]) {
       const upstream = new TmdbRequestError('upstream message', status);
       const fetchTmdb = vi.fn().mockRejectedValueOnce(upstream).mockResolvedValueOnce(movieRating);
       const operation = Effect.runPromise(
-        createCatalogService(fetchTmdb).details({
+        catalogFixture(fetchTmdb).details({
           id: 42,
           type: 'movie',
           region: 'SE',
@@ -288,9 +291,7 @@ describe('catalog service', () => {
   ])('rejects malformed or mismatched core records', async (record) => {
     const fetchTmdb = vi.fn().mockResolvedValueOnce(record).mockResolvedValueOnce(movieRating);
     await expect(
-      Effect.runPromise(
-        createCatalogService(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' }),
-      ),
+      Effect.runPromise(catalogFixture(fetchTmdb).details({ id: 42, type: 'movie', region: 'SE' })),
     ).rejects.toThrow();
   });
 });
@@ -310,7 +311,7 @@ it('normalizes TV creators from title details while preserving billed order and 
     };
   });
   const result = await Effect.runPromise(
-    createCatalogService(fetcher).details({ id: 42, type: 'tv', region: 'US' }),
+    catalogFixture(fetcher).details({ id: 42, type: 'tv', region: 'US' }),
   );
   expect(result).toMatchObject({
     creators: [

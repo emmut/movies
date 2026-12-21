@@ -1,12 +1,11 @@
-import { createCatalogService } from '@movies/services/catalog-service';
-import { createApp } from '@server/app';
-import { createTestClient, mockServices } from '@server/test-services';
+import { catalogFixture } from '@movies/services/test-layers';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 function setup() {
   const fetcher = vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' });
   const readRating = vi.fn().mockResolvedValue({ rating: 8.7, numVotes: 2400000 });
-  const app = createApp(mockServices({ catalog: createCatalogService(fetcher, { readRating }) }));
+  const app = createTestApp(mockServices({ catalog: catalogFixture(fetcher, readRating) }));
   return { app, fetcher, readRating, client: createTestClient(app) };
 }
 describe('IMDb RPC transport', () => {
@@ -61,7 +60,7 @@ it.each([
 ])('resolves IMDb URLs with the web movie-first rule', async (results, destination) => {
   const fetcher = vi.fn().mockResolvedValue(results);
   const client = createTestClient(
-    createApp(mockServices({ catalog: createCatalogService(fetcher) })),
+    createTestApp(mockServices({ catalog: catalogFixture(fetcher) })),
   );
   expect(await client.catalog.resolveImdb({ imdbId: 'tt1234567' })).toEqual(destination);
   expect(fetcher).toHaveBeenCalledWith('/find/tt1234567', {

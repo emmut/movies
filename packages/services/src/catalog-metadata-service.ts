@@ -9,13 +9,14 @@ import {
   externalIdsSchema,
   type CatalogMetadataService,
 } from '@movies/api/metadata';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
+import { Effect } from 'effect';
 
-import { createResourceReader } from './resource-reader';
+import { resourceReader } from './resource-reader';
+import { Tmdb } from './tmdb-reader';
 
 /** Fixed resource operations only; callers cannot choose upstream paths. */
-export function createCatalogMetadataService(fetchTmdb: TmdbFetch): CatalogMetadataService {
-  const resource = createResourceReader(fetchTmdb);
+export const catalogMetadata = Effect.gen(function* () {
+  const resource = resourceReader(yield* Tmdb);
   return {
     movieDetails({ id }) {
       return resource(`/movie/${id}`, movieMetadataSchema, id);
@@ -38,5 +39,5 @@ export function createCatalogMetadataService(fetchTmdb: TmdbFetch): CatalogMetad
     externalIds({ id, type }) {
       return resource(`/${type}/${id}/external_ids`, externalIdsSchema, id);
     },
-  };
-}
+  } satisfies CatalogMetadataService;
+});

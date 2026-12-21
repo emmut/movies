@@ -1,8 +1,7 @@
 import { getSeriesCastMembers } from '@movies/api/cast-members';
 import 'server-only';
+import type { CatalogService } from '@movies/api/effect-services';
 import { aggregateCreditMetadataSchema as aggregateSchema } from '@movies/api/metadata';
-import type { CatalogService } from '@movies/api/router';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import { tmdbImageUrl } from '@movies/services/media-card';
 import { z } from 'zod';
 
@@ -19,10 +18,10 @@ const creditsSchema = z.object({
 
 import { Effect } from 'effect';
 
-import { createTmdbReader } from './tmdb-reader';
+import { Tmdb } from './tmdb-reader';
 
 const seriesCast = Effect.fnUntraced(
-  function* (tmdb: ReturnType<typeof createTmdbReader>, id: number) {
+  function* (tmdb: Tmdb['Service'], id: number) {
     const data = yield* tmdb.read(aggregateSchema, `/tv/${id}/aggregate_credits`);
     return getSeriesCastMembers(data.cast).map((person) => ({
       id: person.id,
@@ -49,8 +48,8 @@ function creditPerson(person: z.infer<typeof personSchema>, role: string) {
 }
 
 /** Billed order and writing credits match the web movie/TV credits sections. */
-export function createCatalogCreditsService(fetchTmdb: TmdbFetch): Pick<CatalogService, 'credits'> {
-  const tmdb = createTmdbReader(fetchTmdb);
+export const catalogCredits = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
   return {
     credits: Effect.fn('Catalog.credits')(function* ({ id, type }) {
       if (type === 'tv') {
@@ -72,5 +71,5 @@ export function createCatalogCreditsService(fetchTmdb: TmdbFetch): Pick<CatalogS
         writers: crew.filter((person) => writerJobs.has(person.role)),
       };
     }),
-  };
-}
+  } satisfies Pick<CatalogService, 'credits'>;
+});

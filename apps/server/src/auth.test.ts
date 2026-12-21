@@ -1,4 +1,6 @@
+import { Database } from '@movies/services/database';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Effect, Layer } from 'effect';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 
 const fixtures = vi.hoisted(() => ({
@@ -20,11 +22,13 @@ const fixtures = vi.hoisted(() => ({
 }));
 vi.mock('@movies/auth', () => ({ createAuth: fixtures.createAuth }));
 vi.mock('@server/env', () => ({ ENV: fixtures.config }));
-vi.mock('@server/database', () => ({
-  get database() {
-    return fixtures.database;
-  },
-}));
+async function loadAuth() {
+  const { ServerAuth } = await import('@server/auth');
+  const layer = ServerAuth.layer.pipe(
+    Layer.provide(Layer.succeed(Database, { db: fixtures.database })),
+  );
+  return Effect.runPromise(ServerAuth.pipe(Effect.provide(layer)));
+}
 
 beforeEach(() => {
   vi.resetModules();
@@ -35,14 +39,14 @@ beforeEach(() => {
 });
 
 it('creates the shared auth instance with explicit configuration and the product database', async () => {
-  const { auth } = await import('@server/auth');
+  const { auth } = await loadAuth();
   expect(auth).toBe(fixtures.auth);
   expect(fixtures.createAuth).toHaveBeenCalledExactlyOnceWith(fixtures.config, fixtures.database);
 });
 
 it('keeps local catalog-only mode available without instantiating Better Auth', async () => {
   fixtures.config.BETTER_AUTH_URL = undefined;
-  expect((await import('@server/auth')).auth).toBeUndefined();
+  expect((await loadAuth()).auth).toBeUndefined();
   expect(fixtures.createAuth).not.toHaveBeenCalled();
 });
 
@@ -54,7 +58,7 @@ it.each(['database', 'secret'])(
     } else {
       fixtures.config.BETTER_AUTH_SECRET = undefined;
     }
-    await expect(import('@server/auth')).rejects.toThrow('Authentication requires');
+    await expect(loadAuth()).rejects.toThrow('Authentication requires');
     expect(fixtures.createAuth).not.toHaveBeenCalled();
   },
 );

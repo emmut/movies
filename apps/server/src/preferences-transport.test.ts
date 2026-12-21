@@ -1,7 +1,6 @@
 import type { SessionUser } from '@movies/api/session';
-import { createApp } from '@server/app';
 import { mockAuth, testSession } from '@server/test-auth';
-import { createTestClient, mockServices } from '@server/test-services';
+import { createTestApp, createTestClient, mockServices } from '@server/test-services';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -28,7 +27,7 @@ function setup(current: ((headers: Headers) => Promise<SessionUser | null>) | un
       testSession(await current(new Headers(input?.headers))),
     );
   }
-  const app = createApp(mockServices({ preferences }), { auth });
+  const app = createTestApp(mockServices({ preferences }), { auth });
   return { app, preferences, client: createTestClient(app, { Cookie: 'signed-test-cookie' }) };
 }
 

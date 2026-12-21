@@ -1,7 +1,6 @@
 import 'server-only';
 import type { SearchSources } from '@movies/api/search-engine';
 import { createSearchHydrator } from '@movies/api/search-hydration';
-import type { TmdbFetch } from '@movies/api/tmdb-fetch';
 import {
   searchedMovieSchema,
   searchedTvSchema,
@@ -14,7 +13,8 @@ import {
 } from '@movies/services/tmdb-search-model';
 import { Effect } from 'effect';
 
-import { createTmdbReader } from './tmdb-reader';
+import { FuzzySearch } from './fuzzy-search';
+import { Tmdb } from './tmdb-reader';
 
 const moviePage = tmdbSearchPageSchema(searchedMovieSchema);
 const tvPage = tmdbSearchPageSchema(searchedTvSchema);
@@ -25,11 +25,9 @@ function unchanged<T>(value: T) {
   return value;
 }
 
-export function createSearchSources(
-  fetchTmdb: TmdbFetch,
-  fuzzy: SearchSources['fuzzy'],
-): SearchSources {
-  const tmdb = createTmdbReader(fetchTmdb);
+export const searchSources = Effect.gen(function* () {
+  const tmdb = yield* Tmdb;
+  const fuzzy = yield* FuzzySearch;
   const hydrator = createSearchHydrator({
     movie: (id) => tmdb.read(movieDetailsSchema, '/movie/' + id),
     tv: (id) => tmdb.read(tvDetailsSchema, '/tv/' + id),
@@ -82,5 +80,5 @@ export function createSearchSources(
     hydrate: hydrator.hydrateSearchIndexHits,
     poster: unchanged,
     profile: unchanged,
-  };
-}
+  } satisfies SearchSources;
+});

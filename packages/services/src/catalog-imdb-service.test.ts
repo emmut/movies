@@ -1,4 +1,4 @@
-import { createCatalogImdbService } from '@movies/services/catalog-imdb-service';
+import { catalogFixture, testLogger } from '@movies/services/test-layers';
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -10,9 +10,7 @@ describe('catalog IMDb service', () => {
       const fetcher = vi.fn().mockResolvedValue({ imdb_id: 'tt0816692', private_field: 'discard' });
       const readRating = vi.fn().mockResolvedValue({ rating: 8.7, numVotes: 2400000 });
       expect(
-        await Effect.runPromise(
-          createCatalogImdbService(fetcher, { readRating }).imdb({ id: 42, type }),
-        ),
+        await Effect.runPromise(catalogFixture(fetcher, readRating).imdb({ id: 42, type })),
       ).toEqual({
         url: 'https://www.imdb.com/title/tt0816692/',
         rating: { rating: 8.7, numVotes: 2400000 },
@@ -28,9 +26,7 @@ describe('catalog IMDb service', () => {
       const readRating = vi.fn();
       expect(
         await Effect.runPromise(
-          createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
-            input,
-          ),
+          catalogFixture(vi.fn().mockResolvedValue({ imdb_id }), readRating).imdb(input),
         ),
       ).toEqual({ url: null, rating: null, ratingUnavailable: false });
       expect(readRating).not.toHaveBeenCalled();
@@ -38,17 +34,13 @@ describe('catalog IMDb service', () => {
   );
   it('keeps the title link without a configured reader or ingested rating', async () => {
     const fetcher = vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' });
-    expect(await Effect.runPromise(createCatalogImdbService(fetcher).imdb(input))).toEqual({
+    expect(await Effect.runPromise(catalogFixture(fetcher).imdb(input))).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
       rating: null,
       ratingUnavailable: false,
     });
     expect(
-      await Effect.runPromise(
-        createCatalogImdbService(fetcher, { readRating: vi.fn().mockResolvedValue(null) }).imdb(
-          input,
-        ),
-      ),
+      await Effect.runPromise(catalogFixture(fetcher, vi.fn().mockResolvedValue(null)).imdb(input)),
     ).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
       rating: null,
@@ -58,21 +50,29 @@ describe('catalog IMDb service', () => {
   it('reports a recoverable rating outage without discarding the known title link', async () => {
     const error = new Error('private database details');
     const onRatingError = vi.fn();
-    const service = createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }), {
-      readRating: vi.fn().mockRejectedValue(error),
-      onRatingError,
-    });
-    expect(await Effect.runPromise(service.imdb(input))).toEqual({
+    const service = catalogFixture(
+      vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }),
+      vi.fn().mockRejectedValue(error),
+    );
+    expect(
+      await Effect.runPromise(service.imdb(input).pipe(Effect.provide(testLogger(onRatingError)))),
+    ).toEqual({
       url: 'https://www.imdb.com/title/tt0816692/',
       rating: null,
       ratingUnavailable: true,
     });
-    expect(onRatingError).toHaveBeenCalledExactlyOnceWith(error, input);
+    expect(onRatingError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: 'Could not load IMDb rating',
+        annotations: expect.objectContaining(input),
+      }),
+    );
     expect(
       await Effect.runPromise(
-        createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }), {
-          readRating: vi.fn().mockRejectedValue(error),
-        }).imdb(input),
+        catalogFixture(
+          vi.fn().mockResolvedValue({ imdb_id: 'tt0816692' }),
+          vi.fn().mockRejectedValue(error),
+        ).imdb(input),
       ),
     ).toMatchObject({ ratingUnavailable: true });
   });
@@ -82,9 +82,7 @@ describe('catalog IMDb service', () => {
       const readRating = vi.fn();
       await expect(
         Effect.runPromise(
-          createCatalogImdbService(vi.fn().mockResolvedValue({ imdb_id }), { readRating }).imdb(
-            input,
-          ),
+          catalogFixture(vi.fn().mockResolvedValue({ imdb_id }), readRating).imdb(input),
         ),
       ).rejects.toThrow();
       expect(readRating).not.toHaveBeenCalled();
@@ -93,9 +91,7 @@ describe('catalog IMDb service', () => {
   it('propagates upstream mapping outages', async () => {
     await expect(
       Effect.runPromise(
-        createCatalogImdbService(vi.fn().mockRejectedValue(new Error('mapping outage'))).imdb(
-          input,
-        ),
+        catalogFixture(vi.fn().mockRejectedValue(new Error('mapping outage'))).imdb(input),
       ),
     ).rejects.toThrow('mapping outage');
   });
