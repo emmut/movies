@@ -59,7 +59,7 @@
     "@movies/config": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/server": "catalog:",
-    "@orpc/tanstack-query": "^1.16.2",
+    "@orpc/tanstack-query": "^1.17.4",
     "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
