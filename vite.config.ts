@@ -31,7 +31,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
     jsPlugins: [
       'eslint-plugin-better-tailwindcss',
-      { name: 'readability', specifier: './scripts/lint/readability.mjs' },
+      { name: 'readability', specifier: './scripts/lint/readability.ts' },
       { name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' },
     ],
     ignorePatterns: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts'],

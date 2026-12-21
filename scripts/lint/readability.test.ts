@@ -1,13 +1,7 @@
-import { createRequire } from 'node:module';
-
+import { RuleTester } from 'vite-plus/lint/plugins-dev';
 import { describe, it } from 'vite-plus/test';
 
-import plugin from './readability.mjs';
-
-const require = createRequire(import.meta.url);
-// Exercise the same Oxlint version that Vite+ installs for the project.
-const requireFromVitePlus = createRequire(require.resolve('vite-plus/package.json'));
-const { RuleTester } = requireFromVitePlus('oxlint/plugins-dev');
+import plugin from './readability.ts';
 
 RuleTester.describe = describe;
 RuleTester.it = it;

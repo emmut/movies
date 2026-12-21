@@ -1,27 +1,33 @@
-function getOperands(node) {
-  switch (node.type) {
-    case 'LogicalExpression':
-      return [node.left, node.right];
-    case 'ConditionalExpression':
-      return [node.test, node.consequent, node.alternate];
-    default:
-      return [];
-  }
+import type { ESTree, Plugin, SourceCode } from 'vite-plus/lint/plugins';
+
+type ConditionalNode = ESTree.LogicalExpression | ESTree.ConditionalExpression;
+
+function isConditionalNode(node: ESTree.Node): node is ConditionalNode {
+  return node.type === 'LogicalExpression' || node.type === 'ConditionalExpression';
 }
 
-function countConditionalOperators(node) {
-  const operands = getOperands(node);
-  if (operands.length === 0) {
+function getOperands(node: ConditionalNode): ESTree.Expression[] {
+  if (node.type === 'LogicalExpression') {
+    return [node.left, node.right];
+  }
+  return [node.test, node.consequent, node.alternate];
+}
+
+function countConditionalOperators(node: ESTree.Node): number {
+  if (!isConditionalNode(node)) {
     return 0;
   }
-  return operands.reduce((count, operand) => count + countConditionalOperators(operand), 1);
+  return getOperands(node).reduce(
+    (count, operand) => count + countConditionalOperators(operand),
+    1,
+  );
 }
 
-function isJsx(node) {
+function isJsx(node: ESTree.Node) {
   return ['JSXElement', 'JSXFragment'].includes(node.type);
 }
 
-function getOperatorWidth(node) {
+function getOperatorWidth(node: ConditionalNode) {
   if (node.type === 'ConditionalExpression') {
     return 6;
   }
@@ -31,15 +37,14 @@ function getOperatorWidth(node) {
   return 4;
 }
 
-function getConditionWidth(node, sourceCode) {
+function getConditionWidth(node: ESTree.Node, sourceCode: SourceCode): number {
   // JSX operands render a result. Measure the surrounding logic without their markup.
   if (isJsx(node)) {
     return 0;
   }
 
-  const operands = getOperands(node);
-  if (operands.length > 0) {
-    return operands.reduce(
+  if (isConditionalNode(node)) {
+    return getOperands(node).reduce(
       (width, operand) => width + getConditionWidth(operand, sourceCode),
       getOperatorWidth(node),
     );
@@ -53,14 +58,14 @@ function getConditionWidth(node, sourceCode) {
   );
 }
 
-function isNegatedIdentifier(node) {
+function isNegatedIdentifier(node: ESTree.Node) {
   if (node.type !== 'UnaryExpression') {
     return false;
   }
   return node.operator === '!' && node.argument.type === 'Identifier';
 }
 
-function isMissingValueChain(node) {
+function isMissingValueChain(node: ESTree.Node): boolean {
   if (node.type !== 'LogicalExpression') {
     return isNegatedIdentifier(node);
   }
@@ -70,7 +75,7 @@ function isMissingValueChain(node) {
   return isMissingValueChain(node.left) && isMissingValueChain(node.right);
 }
 
-function isMissingValueGuard(node, operatorCount) {
+function isMissingValueGuard(node: ConditionalNode, operatorCount: number) {
   const parent = node.parent;
   if (parent.type !== 'IfStatement' || parent.test !== node) {
     return false;
@@ -80,7 +85,7 @@ function isMissingValueGuard(node, operatorCount) {
   return operatorCount <= 5 && isMissingValueChain(node);
 }
 
-function isDenseChain(node, sourceCode) {
+function isDenseChain(node: ConditionalNode, sourceCode: SourceCode) {
   const count = countConditionalOperators(node);
   const exceedsLimit = count >= 3 || (count === 2 && getConditionWidth(node, sourceCode) > 100);
   return exceedsLimit && !isMissingValueGuard(node, count);
@@ -97,8 +102,8 @@ export default {
         },
       },
       create(context) {
-        function checkExpression(node) {
-          if (getOperands(node.parent).length > 0) {
+        function checkExpression(node: ConditionalNode) {
+          if (isConditionalNode(node.parent)) {
             return;
           }
 
@@ -114,4 +119,4 @@ export default {
       },
     },
   },
-};
+} satisfies Plugin;
