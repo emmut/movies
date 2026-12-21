@@ -43,9 +43,9 @@ export function shouldDismissImage(
   start: ImageDrag,
   event: Pick<DragEvent, 'clientY' | 'pointerType'>,
 ) {
-  return (
-    event.pointerType === 'touch' &&
-    start.axis === 'y' &&
-    start.offsetY + event.clientY - start.y >= 100
-  );
+  if (event.pointerType !== 'touch' || start.axis !== 'y') {
+    return false;
+  }
+  const dragDistance = start.offsetY + event.clientY - start.y;
+  return dragDistance >= 100;
 }

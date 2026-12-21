@@ -86,12 +86,12 @@ export function ListDetailsContent({
     region: regionPreferenceSchema.shape.region.parse(activeRegion ?? userRegion),
   });
 
-  const isPageReconciled = !list || list.currentPage === page;
+  const needsPageReconciliation = list && list.currentPage !== page;
   useEffect(() => {
-    if (list && !isError && !isPlaceholderData && !isPageReconciled) {
+    if (needsPageReconciliation && !isError && !isPlaceholderData) {
       void setUrlState({ page: list.currentPage }, { history: 'replace' });
     }
-  }, [list, isError, isPlaceholderData, isPageReconciled, setUrlState]);
+  }, [list, isError, isPlaceholderData, needsPageReconciliation, setUrlState]);
 
   // Without this, a failed fetch (e.g. a provider availability outage) leaves
   // the skeleton up forever.
@@ -154,6 +154,7 @@ function ListDetailsView({
   const [isEditing, setIsEditing] = useState(false);
   const moveMutation = useCustomListsMoveItemMutation();
   const offset = (page - 1) * ITEMS_PER_PAGE;
+  const showPagination = !isPlaceholderData && list.itemCount > 0 && list.totalPages > 1;
   const { localItems, isPending, move } = useReorderableItems(
     list.allItems,
     offset,
@@ -189,9 +190,7 @@ function ListDetailsView({
         userId={userId}
       />
 
-      {!isPlaceholderData && list.itemCount > 0 && list.totalPages > 1 && (
-        <PaginationControls totalPages={list.totalPages} />
-      )}
+      {showPagination && <PaginationControls totalPages={list.totalPages} />}
     </div>
   );
 }

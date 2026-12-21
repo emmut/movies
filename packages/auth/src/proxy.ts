@@ -45,12 +45,9 @@ function verify(request: Request, secret: string, now: number) {
   const time = request.headers.get(TIMESTAMP_HEADER) ?? '';
   const provided = request.headers.get(SIGNATURE_HEADER) ?? '';
   const timestamp = Number(time);
-  if (
-    !isIP(ip) ||
-    !Number.isSafeInteger(timestamp) ||
-    Math.abs(now - timestamp) > MAX_CLOCK_SKEW ||
-    !/^[a-f0-9]{64}$/.test(provided)
-  ) {
+  const hasInvalidTimestamp =
+    !Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > MAX_CLOCK_SKEW;
+  if (!isIP(ip) || hasInvalidTimestamp || !/^[a-f0-9]{64}$/.test(provided)) {
     throw new AuthProxyMetadataError();
   }
   const expected = signature(secret, ip, time, request.method, new URL(request.url).pathname);

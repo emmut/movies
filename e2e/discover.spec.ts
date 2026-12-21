@@ -130,7 +130,8 @@ test.describe('media-type toggle', () => {
       const headers = request.headers();
       const isRsc = url.includes('_rsc=') || (headers.accept ?? '').includes('text/x-component');
       const isPrefetch = 'next-router-prefetch' in headers;
-      if (url.includes('/discover') && url.includes('mediaType=tv') && isRsc && !isPrefetch) {
+      const isTvDiscover = url.includes('/discover') && url.includes('mediaType=tv');
+      if (isTvDiscover && isRsc && !isPrefetch) {
         rscNavigations.push(url);
       }
     });

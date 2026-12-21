@@ -247,8 +247,10 @@ export function createSearchEngine(sources: SearchSources) {
         })
       : ([yield* tmdbPage, []] as const);
     const tmdbEmpty = tmdb.results.length === 0;
-    const hits =
-      !shouldMergeIndex && tmdbEmpty ? yield* fuzzyHits(title, page, limit, mediaType) : mergedHits;
+    const shouldUseIndexFallback = !shouldMergeIndex && tmdbEmpty;
+    const hits = shouldUseIndexFallback
+      ? yield* fuzzyHits(title, page, limit, mediaType)
+      : mergedHits;
 
     const hydrationLimit = tmdbEmpty ? limit : HYDRATION_CAP;
     const hydratedCandidates = yield* hydrateMissing(hits, tmdb.results, hydrationLimit, mediaType);

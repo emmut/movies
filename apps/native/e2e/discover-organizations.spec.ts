@@ -50,11 +50,12 @@ test.beforeEach(async ({ page }) => {
       query: string;
       ids: number[];
     };
-    const items = names[input.kind].filter(
-      (item) =>
-        input.ids.includes(item.id) ||
-        (input.query.length >= 2 && item.name.toLowerCase().includes(input.query.toLowerCase())),
-    );
+    const items = names[input.kind].filter((item) => {
+      if (input.ids.includes(item.id)) {
+        return true;
+      }
+      return input.query.length >= 2 && item.name.toLowerCase().includes(input.query.toLowerCase());
+    });
     await route.fulfill({ headers: corsHeaders, json: { json: items } });
   });
 });
@@ -115,12 +116,13 @@ test('failed searches offer retry and genuine empty results stay distinct', asyn
   });
   await page.goto('/discover');
   await openFilter(page, 'Production Companies');
-  const failedSearch = page.waitForResponse(
-    (response) =>
-      response.url().includes('/rpc/discovery/facets') &&
-      response.status() === 503 &&
-      readInput(response.request()).query === 'missing',
-  );
+  const failedSearch = page.waitForResponse((response) => {
+    const isFacetResponse = response.url().includes('/rpc/discovery/facets');
+    if (!isFacetResponse || response.status() !== 503) {
+      return false;
+    }
+    return readInput(response.request()).query === 'missing';
+  });
   await page.getByRole('textbox', { name: 'Find Production Companies' }).fill('missing');
   await failedSearch;
   await expect(

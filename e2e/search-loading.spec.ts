@@ -20,13 +20,14 @@ test('search shows a complete grid skeleton at the top of the page', async ({ pa
   const searchPrefetched = page.waitForResponse(
     (response) => {
       const url = new URL(response.url());
-      return (
-        url.pathname === '/search' &&
-        url.searchParams.get('q') === query &&
-        url.searchParams.get('mediaType') === 'all' &&
-        [...url.searchParams.keys()].every(
-          (key) => key === 'q' || key === 'mediaType' || key === '_rsc',
-        )
+      if (url.pathname !== '/search' || url.searchParams.get('q') !== query) {
+        return false;
+      }
+      if (url.searchParams.get('mediaType') !== 'all') {
+        return false;
+      }
+      return [...url.searchParams.keys()].every(
+        (key) => key === 'q' || key === 'mediaType' || key === '_rsc',
       );
     },
     { timeout: 15_000 },

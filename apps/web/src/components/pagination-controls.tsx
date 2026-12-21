@@ -127,12 +127,8 @@ export function PaginationControls({ totalPages, shallow = false }: PaginationCo
   }
 
   async function jumpToPage(value: number) {
-    if (
-      Number.isInteger(value) &&
-      value >= 1 &&
-      value <= totalPages &&
-      value !== currentPageNumber
-    ) {
+    const isWithinPageRange = value >= 1 && value <= totalPages;
+    if (Number.isInteger(value) && isWithinPageRange && value !== currentPageNumber) {
       const href = buildPageHref(value);
       scheduleScrollToContent(href, { waitForContent: shallow });
       if (shallow) {

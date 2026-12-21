@@ -9,11 +9,8 @@ import { type Tmdb, decode, mapTmdbNotFound } from './tmdb-reader';
 export function resourceReader(tmdb: Tmdb['Service']) {
   return Effect.fnUntraced(function* <T>(path: string, schema: z.ZodType<T>, expectedId: number) {
     const value = yield* tmdb.request<unknown>(path).pipe(Effect.mapError(mapTmdbNotFound));
-    if (
-      Predicate.hasProperty(value, 'id') &&
-      Object.hasOwn(value, 'id') &&
-      value.id !== expectedId
-    ) {
+    const hasOwnId = Predicate.hasProperty(value, 'id') && Object.hasOwn(value, 'id');
+    if (hasOwnId && value.id !== expectedId) {
       return yield* new OperationError({
         cause: new Error('Upstream resource identifier mismatch'),
       });

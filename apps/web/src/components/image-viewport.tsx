@@ -182,6 +182,7 @@ export function ImageViewport({
   }
 
   const neighbors = getNeighbors(index, items.length);
+  const shouldAnimate = moving || settling || closing;
 
   return (
     <div
@@ -239,31 +240,29 @@ export function ImageViewport({
         style={{
           transform: getTrackTransform(items.length, moving),
           willChange: 'transform',
-          transition:
-            moving || settling || closing
-              ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-              : 'none',
+          transition: shouldAnimate ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
         data-slot="media-image-track"
         onTransitionEnd={handleTransition}
         onTransitionCancel={handleTransition}
       >
-        {neighbors.map((itemIndex, slot) => (
-          <figure
-            key={
-              items.length === 2 && slot === 0
-                ? `${items[itemIndex]!.id}-previous`
-                : items[itemIndex]!.id
-            }
-            aria-roledescription="slide"
-            aria-label={items[itemIndex]!.title}
-            aria-hidden={itemIndex !== index || (neighbors.length > 1 && slot !== 1)}
-            inert={itemIndex !== index || (neighbors.length > 1 && slot !== 1)}
-            className="flex h-full min-w-full items-center justify-center px-4 py-2 [&_picture]:contents"
-          >
-            {items[itemIndex]!.content}
-          </figure>
-        ))}
+        {neighbors.map((itemIndex, slot) => {
+          const item = items[itemIndex]!;
+          const isPreviousDuplicate = items.length === 2 && slot === 0;
+          const isInactive = itemIndex !== index || (neighbors.length > 1 && slot !== 1);
+          return (
+            <figure
+              key={isPreviousDuplicate ? `${item.id}-previous` : item.id}
+              aria-roledescription="slide"
+              aria-label={item.title}
+              aria-hidden={isInactive}
+              inert={isInactive}
+              className="flex h-full min-w-full items-center justify-center px-4 py-2 [&_picture]:contents"
+            >
+              {item.content}
+            </figure>
+          );
+        })}
       </div>
     </div>
   );

@@ -218,7 +218,8 @@ export function MediaViewer({
   }
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+    const hasModifierKey = event.altKey || event.ctrlKey || event.metaKey;
+    if (event.defaultPrevented || hasModifierKey) {
       return;
     }
     if (event.key === 'Home' || event.key === 'End') {

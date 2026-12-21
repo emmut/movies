@@ -190,11 +190,11 @@ test('scrolls to loading skeletons before the next Discover request finishes', a
   });
   const serverNavigations: string[] = [];
   page.on('request', (request) => {
-    if (
-      new URL(request.url()).pathname === '/discover' &&
-      request.headers()['rsc'] === '1' &&
-      request.headers()['next-router-prefetch'] !== '1'
-    ) {
+    if (new URL(request.url()).pathname !== '/discover') {
+      return;
+    }
+    const headers = request.headers();
+    if (headers['rsc'] === '1' && headers['next-router-prefetch'] !== '1') {
       serverNavigations.push(request.url());
     }
   });
