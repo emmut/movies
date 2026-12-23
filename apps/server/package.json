@@ -19,7 +19,7 @@
     "@orpc/server": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "hono": "^4.13.18",
+    "hono": "^4.13.26",
     "pg": "catalog:",
     "pino": "^10.4.0",
     "server-only": "catalog:",
